@@ -1,4 +1,5 @@
-import { roster, pair } from "../../shared/roster";
+import { Anatomy } from "./Fighter";
+import { pair } from "../../shared/roster";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { useRef, useEffect } from "react";
 import { Group, Quaternion, Vector3 } from "three";
@@ -34,74 +35,6 @@ function Box({
     </mesh>
   );
 }
-function Helmet({ id, s }: { id: number; s: number }) {
-  const { style, color, trim } = roster[id];
-  return (
-    <group position={[s * 0.137, 0.215, 0]}>
-      {style === "fin" && (
-        <group rotation-z={-s * 0.36}>
-          <Box size={[0.07, 0.23, 0.26]} p={[0, 0.075, 0]} color={color} />
-          <Box size={[0.078, 0.08, 0.27]} p={[0, 0.135, 0]} color={trim} />
-        </group>
-      )}
-      {style === "ears" && (
-        <mesh position={[0, 0.064, 0]} rotation={[0, 0.78, -s * 0.22]}>
-          <coneGeometry args={[0.144, 0.24, 4]} />
-          <meshStandardMaterial color={color} />
-        </mesh>
-      )}
-      {style === "visor" && (
-        <>
-          <Box
-            size={[0.11, 0.31, 0.26]}
-            p={[s * 0.115, -0.17, 0]}
-            color={trim}
-          />
-          <Box
-            size={[0.13, 0.12, 0.16]}
-            p={[s * 0.12, -0.16, 0]}
-            color={color}
-          />
-        </>
-      )}
-      {style === "horn" && (
-        <group rotation-z={-s * 0.68}>
-          <Box size={[0.13, 0.18, 0.14]} p={[s * 0.05, 0.01, 0]} color={trim} />
-          <mesh position={[s * 0.06, 0.18, 0]} rotation-z={s * 0.45}>
-            <coneGeometry args={[0.09, 0.22, 6]} />
-            <meshStandardMaterial color="#ffe9ae" />
-          </mesh>
-        </group>
-      )}
-      {style === "antenna" && (
-        <group rotation-z={-s * 0.3}>
-          <Box size={[0.034, 0.24, 0.034]} p={[0, 0.09, 0]} color={trim} />
-          <mesh position={[0, 0.21, 0]}>
-            <sphereGeometry args={[0.067, 10, 8]} />
-            <meshStandardMaterial
-              color={color}
-              emissive={color}
-              emissiveIntensity={0.45}
-            />
-          </mesh>
-        </group>
-      )}
-      {style === "crown" && (
-        <>
-          {[0, 1, 2].map((i) => (
-            <group key={i} rotation-z={-s * i * 0.18}>
-              <Box
-                size={[0.062, 0.15 + i * 0.065, 0.11]}
-                p={[s * (i * 0.067 - 0.076), 0.04, 0]}
-                color={i === 1 ? trim : color}
-              />
-            </group>
-          ))}
-        </>
-      )}
-    </group>
-  );
-}
 function Part({
   name,
   side,
@@ -110,8 +43,6 @@ function Part({
   weapon,
   ids = [0, 1],
 }: Shape & { ids?: number[] }) {
-  const suit = roster[ids[side === 1 ? 1 : 0]];
-
   if (name === "ram")
     return (
       <>
@@ -126,58 +57,34 @@ function Part({
         ))}
       </>
     );
-  const accent = team === 1 ? "#ffad2e" : lime;
-  const color =
-    side < 0
-      ? blue
-      : side
-        ? red
-        : (
-            {
-              head: "#e4e9f6",
-              torso: team === 1 ? "#ffa324" : "#dce6ff",
-              floor: "#313c59",
-              rail: "#576993",
-              dummy: "#ffac29",
-              crate: "#9272ee",
-              ramp: "#6294b0",
-              deck: "#52678d",
-            } as Record<string, string>
-          )[name] || ink;
+  const color = side < 0 ? blue : red;
+  if (team < 0) {
+    const paint: Record<string, string> = {
+      floor: "#313c59",
+      rail: "#576993",
+      dummy: "#ffac29",
+      crate: "#9272ee",
+      ramp: "#6294b0",
+      deck: "#52678d",
+    };
+    return (
+      <>
+        <Box size={size} color={paint[name] || ink} round={false} />
+        {name === "dummy" && (
+          <Box size={[0.36, 0.36, 0.08]} p={[0, 0.45, 0.29]} color={ink} />
+        )}
+      </>
+    );
+  }
   return (
     <>
-      {name === "head" || name === "torso" ? (
-        ids.map((id, i) => {
-          const s = i ? 1 : -1,
-            c = roster[id];
-          return (
-            <group key={i}>
-              <Box
-                size={[size[0] / 2, size[1], size[2]]}
-                p={[(s * size[0]) / 4, 0, 0]}
-                color={c.color}
-              />
-              {name === "head" ? (
-                <Helmet id={id} s={s} />
-              ) : (
-                <Box
-                  size={[size[0] * 0.32, size[1] * 0.74, size[2] + 0.025]}
-                  p={[s * size[0] * 0.24, 0, 0]}
-                  color={c.trim}
-                />
-              )}
-            </group>
-          );
-        })
-      ) : (
-        <Box
-          size={size}
-          color={
-            side && ["arm", "shin", "thigh"].includes(name) ? suit.color : color
-          }
-          round={team !== -1}
-        />
-      )}
+      <Anatomy
+        name={name}
+        side={side}
+        team={team}
+        left={ids[0]}
+        right={ids[1]}
+      />
       {weapon === "Sword" && (
         <>
           <Box size={[0.115, 0.64, 0.08]} p={[0, -0.46, 0]} color="#cbfbff" />
@@ -197,101 +104,59 @@ function Part({
           <Box size={[0.4, 0.06, 0.42]} p={[0, -0.27, 0]} color={color} />
         </>
       )}
-      {name === "head" && (
-        <>
-          <Box p={[0, 0, -0.195]} size={[0.46, 0.29, 0.12]} color={ink} />
-          {[-1, 1].map((s) => (
-            <Box
-              key={s}
-              p={[s * 0.096, 0.01, -0.26]}
-              size={[0.052, 0.119, 0.025]}
-              color={s < 0 ? "#48dfff" : "#ff5267"}
-            />
-          ))}
-        </>
-      )}
-      {name === "torso" && (
-        <>
-          <Box p={[0, 0.04, -0.18]} size={[0.39, 0.24, 0.07]} color={ink} />
-          {[-1, 1].map((s) => (
-            <Box
-              key={s}
-              p={[0, 0.04, s * 0.21]}
-              size={[0.19, 0.09, 0.026]}
-              color={accent}
-            />
-          ))}
-        </>
-      )}
-      {side !== 0 && ["arm", "shin", "elbow"].includes(name) && (
-        <Box
-          size={[size[0] + 0.01, 0.06, size[2] + 0.01]}
-          p={[0, -0.1, 0]}
-          color={color}
-        />
-      )}
-      {name === "dummy" && (
-        <Box size={[0.36, 0.36, 0.08]} p={[0, 0.45, 0.29]} color={ink} />
-      )}
     </>
   );
 }
 function Hero({ ids }: { ids: number[] }) {
   const g = useRef<Group>(null!);
   useFrame(({ clock }) => {
-    g.current.rotation.y = 2.62 + 0.16 * Math.sin(clock.elapsedTime);
-    g.current.position.y = 0.25 + Math.sin(clock.elapsedTime * 2) * 0.04;
+    const t = clock.elapsedTime;
+    g.current.rotation.y = 2.76 + 0.24 * Math.sin(t * 0.74);
+    g.current.position.y = 0.14 + Math.sin(t * 2) * 0.022;
   });
+  const segment = (name: string, side = 0) => (
+    <Anatomy name={name} side={side} left={ids[0]} right={ids[1]} team={0} />
+  );
   return (
-    <group ref={g} rotation={[0.12, 2.7, 0.1]}>
-      <Part
-        ids={ids}
-        name="torso"
-        size={[0.86, 0.78, 0.54]}
-        side={0}
-        team={0}
-      />
-      <group position={[0, 0.76, 0]} scale={1.48}>
-        <Part
-          ids={ids}
-          name="head"
-          size={[0.52, 0.47, 0.43]}
-          team={0}
-          side={0}
-        />
-      </group>
-      <Box size={[0.63, 0.27, 0.44]} p={[0, -0.48, 0]} color={ink} />
-      {[-1, 1].map((s) => (
-        <group key={s}>
+    <group ref={g} scale={1.38} rotation={[0.04, 2.76, 0]}>
+      <group position={[0, -0.014, 0]}>{segment("hips")}</group>
+      <group position={[0, 0.411, 0]} rotation={[0.13, 0.13, 0.035]}>
+        {segment("torso")}
+        <group position={[0, 0.53, 0]} rotation={[-0.14, -0.25, 0]}>
+          {segment("head")}
+        </group>
+        {[-1, 1].map((s) => (
           <group
-            position={[s * 0.58, 0.18, 0]}
-            rotation={[s === 1 ? 1.18 : 0.5, 0, s * 0.34]}
+            key={s}
+            position={[s * 0.44, 0.2, 0]}
+            rotation={[s > 0 ? 1.14 : 0.4, -s * 0.24, s * 0.21]}
           >
-            <Box
-              size={[0.39, 0.57, 0.42]}
-              p={[0, -0.16, 0]}
-              color={s < 0 ? blue : red}
-            />
-            <group position={[0, -0.42, 0]} rotation={[1.22, 0, -s * 0.32]}>
-              <Box size={[0.37, 0.48, 0.42]} p={[0, -0.19, 0]} color={ink} />
-              <Box
-                size={[0.58, 0.58, 0.58]}
-                p={[0, -0.59, 0]}
-                color={s < 0 ? blue : red}
-              />
+            <group position={[0, -0.19, 0]}>{segment("arm", s)}</group>
+            <group
+              position={[0, -0.38, 0]}
+              rotation={[s > 0 ? 0.94 : 1.89, 0, -s * 0.39]}
+            >
+              <group position={[0, -0.17, 0]}>{segment("elbow", s)}</group>
+              <group position={[0, -0.46, 0]}>{segment("hand", s)}</group>
             </group>
           </group>
-          <group
-            position={[s * 0.21, -0.55, 0]}
-            rotation={[-0.25 * s, 0, 0.32 * s]}
-          >
-            <Box size={[0.32, 0.61, 0.35]} p={[0, -0.25, 0]} color={ink} />
-            <Box
-              size={[0.35, 0.52, 0.39]}
-              p={[0, -0.77, 0]}
-              color={s < 0 ? blue : red}
-            />
-            <Box size={[0.41, 0.25, 0.59]} p={[0, -1.1, -0.07]} color={ink} />
+        ))}
+      </group>
+      {[-1, 1].map((s) => (
+        <group
+          key={s}
+          position={[s * 0.15, -0.139, 0]}
+          rotation={[0.21 + s * 0.28, 0, s * 0.22]}
+        >
+          <group position={[0, -0.21, 0]}>{segment("thigh", s)}</group>
+          <group position={[0, -0.42, 0]} rotation={[-0.42, 0, 0.08 * s]}>
+            <group position={[0, -0.21, 0]}>{segment("shin", s)}</group>
+            <group
+              position={[0, -0.5, 0]}
+              rotation={[0.21 - s * 0.28, -s * 0.23, -s * 0.3]}
+            >
+              {segment("foot", s)}
+            </group>
           </group>
         </group>
       ))}
@@ -449,9 +314,14 @@ export function Scene({
         shadow-camera-bottom={-10}
       />
       <directionalLight
-        position={[-4, 2, -4]}
-        intensity={2.4}
+        position={[-4, 3, -4]}
+        intensity={3.2}
         color="#99ccff"
+      />
+      <directionalLight
+        position={[2, 2, -5]}
+        intensity={1.55}
+        color="#ffe3bc"
       />
       {play ? <World /> : <Hero ids={ids} />}
     </Canvas>
