@@ -88,24 +88,56 @@ export const initial = [
   "KeyW KeyS KeyA KeyD KeyF KeyG KeyH Space ShiftLeft KeyR KeyQ KeyE KeyT KeyB",
   "ArrowUp ArrowDown ArrowLeft ArrowRight KeyJ KeyK KeyL Enter ShiftRight KeyP KeyU KeyO KeyI KeyM",
 ].map((s) => s.split(" "));
+let flushStrike: (() => void) | undefined;
+const held = [false, false],
+  until = [0, 0];
+export function strike(side: number, on: boolean) {
+  held[side] = on;
+  if (on) {
+    until[side] = performance.now() + 155;
+    flushStrike?.();
+  }
+}
+export function releaseStrikes() {
+  held.fill(false);
+  until.fill(0);
+}
+const onControl = (e: MouseEvent) =>
+  e.target instanceof Element && !!e.target.closest("button");
 export function controls(keys: string[][]) {
   const pressed = new Set<string>();
   let x = 0,
     y = 0;
   const down = (e: KeyboardEvent) => {
     if (useGame.getState().frame && !useGame.getState().frame?.result) {
+      if (
+        !e.repeat &&
+        useGame.getState().room?.rules.solo &&
+        ["KeyJ", "KeyK"].includes(e.code)
+      )
+        strike(e.code === "KeyJ" ? 0 : 1, true);
       pressed.add(e.code);
       if (keys.flat().includes(e.code)) e.preventDefault();
     }
   };
-  const up = (e: KeyboardEvent) => pressed.delete(e.code);
+  const up = (e: KeyboardEvent) => {
+    pressed.delete(e.code);
+    if (e.code === "KeyJ" || e.code === "KeyK")
+      strike(e.code === "KeyJ" ? 0 : 1, false);
+  };
   const mouse = (e: MouseEvent) => {
+    if (onControl(e)) return;
     x = 1 - (2 * e.clientX) / innerWidth;
     y = 1 - (2 * e.clientY) / innerHeight;
   };
-  const start = (e: MouseEvent) => pressed.add("Mouse" + e.button);
+  const start = (e: MouseEvent) => {
+    if (!onControl(e)) pressed.add("Mouse" + e.button);
+  };
   const end = (e: MouseEvent) => pressed.delete("Mouse" + e.button);
-  const reset = () => pressed.clear();
+  const reset = () => {
+    pressed.clear();
+    releaseStrikes();
+  };
   window.addEventListener("keydown", down);
   window.addEventListener("keyup", up);
   window.addEventListener("mousemove", mouse);
@@ -128,16 +160,35 @@ export function controls(keys: string[][]) {
       lift: +k[12] - +k[13] || (!n ? y : 0),
     };
   };
-  const timer = setInterval(() => {
-    const { room, frame } = useGame.getState();
-    if (socket.connected && frame && !frame.result)
-      socket.volatile.emit(
-        "input",
-        read(room?.local && !room.rules.solo ? 1 : 0),
-        room?.local ? read(2) : undefined,
-      );
-  }, 1000 / 40);
+  const send = (urgent = false) => {
+    const { room, frame, seat } = useGame.getState();
+    if (!socket.connected || !room || !frame || frame.result) return;
+    const first = read(room.local && !room.rules.solo ? 1 : 0);
+    const other = room.local
+      ? room.rules.solo
+        ? blank()
+        : read(2)
+      : undefined;
+    for (const side of [0, 1]) {
+      const cmd = room.local
+        ? side === 0
+          ? first
+          : other
+        : seat % 2 === side
+          ? first
+          : undefined;
+      if (cmd && (held[side] || until[side] > performance.now())) {
+        cmd.punch = true;
+        cmd.aim = side ? 0.28 : -0.28;
+        cmd.lift = 0.08;
+      }
+    }
+    (urgent ? socket : socket.volatile).emit("input", first, other);
+  };
+  flushStrike = () => send(true);
+  const timer = setInterval(() => send(), 1000 / 40);
   return () => {
+    flushStrike = undefined;
     clearInterval(timer);
     window.removeEventListener("keydown", down);
     window.removeEventListener("keyup", up);

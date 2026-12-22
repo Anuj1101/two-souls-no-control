@@ -129,6 +129,13 @@ io.on("connection", (s: Socket) => {
         : 1;
       config.solo = local === true && rules?.solo === true;
     }
+    if (mode === "Vs CPU") {
+      if (local !== true) return fail("Choose a solo fight");
+      config.solo = true;
+      config.difficulty = Number.isInteger(rules?.difficulty)
+        ? clamp(rules.difficulty, 0, 2)
+        : 1;
+    }
     const count = mode === modes[1] ? 4 : 2;
     const table = new Table({
       code,
@@ -191,6 +198,7 @@ io.on("connection", (s: Socket) => {
     const f = t.game.fighters[Math.floor(seat / 2)];
     f.inputs[seat % 2] = clean(raw);
     if (t.data.local) f.inputs[1] = clean(other);
+    if (t.data.rules.solo) t.game.rightPunch = other?.punch === true;
     t.lastInput[seat] = Date.now();
   });
   s.on("leave", () => {
@@ -228,6 +236,7 @@ setInterval(() => {
         if (g && now - t.lastInput[i] > 400) {
           g.fighters[i >> 1].inputs[i % 2] = blank();
           if (d.local) g.fighters[0].inputs[1] = blank();
+          if (d.rules.solo) g.rightPunch = false;
         }
       });
       if (!d.seats.some(Boolean) && !t.tokens.some(Boolean)) {

@@ -1,3 +1,4 @@
+import { Punches } from "./Punches";
 import { Picker } from "./Picker";
 import { pair, roster, validPick } from "../../shared/roster";
 import React, { useState, useEffect } from "react";
@@ -24,7 +25,7 @@ function App() {
   const { room, seat, frame, until, error } = useGame();
   const [tab, page] = useState(""),
     [code, enter] = useState(""),
-    [mode, select] = useState(modes[0]),
+    [mode, select] = useState("Vs CPU"),
     [rules, edit] = useState(defaults);
   const [picks, choose] = useState(() =>
     [0, 1].map((i) => {
@@ -120,12 +121,27 @@ function App() {
                     ))}
                   </div>
                   <p>
-                    {mode === modes[0]
-                      ? "Practice together with crates, ramps and targets."
-                      : mode === modes[1]
-                        ? "Four online players. Two bodies. Last team standing."
-                        : "Pair up against a computer-controlled fighter."}
+                    {mode === "Vs CPU"
+                      ? "Fight the computer. Move with WASD and use J / K or the punch buttons."
+                      : mode === modes[0]
+                        ? "Practice together with crates, ramps and targets."
+                        : mode === modes[1]
+                          ? "Four online players. Two bodies. Last team standing."
+                          : "Pair up against a computer-controlled fighter."}
                   </p>
+                  {mode === "Vs CPU" && (
+                    <div className="flex gap-2">
+                      {["Easy", "Normal", "Hard"].map((n, i) => (
+                        <button
+                          key={n}
+                          className={rules.difficulty === i ? "selected" : ""}
+                          onClick={() => edit({ ...rules, difficulty: i })}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {mode !== modes[1] && <Picker ids={picks} change={pick} />}
                   {mode === "Campaign" && (
                     <>
@@ -184,16 +200,26 @@ function App() {
                       Solo · AI partner
                     </button>
                   )}
+                  {mode === "Vs CPU" && (
+                    <button
+                      className="primary mb-2"
+                      onClick={() => create(true, true)}
+                    >
+                      Fight CPU
+                    </button>
+                  )}
                   <button onClick={() => page("Settings")}>
                     Match settings &nbsp; ⚙
                   </button>
-                  <button
-                    className="primary mt-4"
-                    onClick={() => create(false)}
-                  >
-                    Create private room
-                  </button>
-                  {mode !== modes[1] && (
+                  {mode !== "Vs CPU" && (
+                    <button
+                      className="primary mt-4"
+                      onClick={() => create(false)}
+                    >
+                      Create private room
+                    </button>
+                  )}
+                  {mode !== modes[1] && mode !== "Vs CPU" && (
                     <button className="mt-2" onClick={() => create(true)}>
                       Local play · Shared keyboard
                     </button>
@@ -367,10 +393,14 @@ function App() {
             {frame.stats.map(([hp, en, bal, down, max], i) => (
               <div key={i}>
                 <b>
-                  {room.mode === "Campaign" && i
-                    ? levels[room.rules.level - 1] +
-                      (room.rules.level === 8 ? " " + i : "")
-                    : "TEAM " + (i ? "B" : "A")}{" "}
+                  {room.mode === "Vs CPU"
+                    ? i
+                      ? "CPU"
+                      : "YOU"
+                    : room.mode === "Campaign" && i
+                      ? levels[room.rules.level - 1] +
+                        (room.rules.level === 8 ? " " + i : "")
+                      : "TEAM " + (i ? "B" : "A")}{" "}
                   &nbsp; {down ? "FALLEN" : hp + " HP"}
                 </b>
                 <div className="text-xs">
@@ -396,9 +426,12 @@ function App() {
             ))}
           </div>
           <div className="clock">{Math.ceil(frame.time)}</div>
+          {!frame.result && !waiting && now >= until && (
+            <Punches room={room} seat={seat} />
+          )}
           <div className="hint">
             {room.rules.solo
-              ? "Solo · Left hand / AI right"
+              ? "WASD · Move   J / K · Hit"
               : room.local
                 ? "L · WASD / F G H     |     R · Arrows / J K L"
                 : role(seat) + "   ·   " + room.code}{" "}
@@ -435,7 +468,7 @@ function App() {
           ) : null}
         </div>
       )}
-      <span className="game-version">v0.2.0</span>
+      <span className="game-version">v0.3.0</span>
     </main>
   );
 }

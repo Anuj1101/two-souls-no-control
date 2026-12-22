@@ -36,6 +36,9 @@ $env:HZ = "30"
 
 ## First match
 
+Choose Play → Vs CPU → Fight CPU for a single-player match. Select Easy, Normal or Hard. Both fists are equipped by default. Use WASD to move and tap or hold Left punch (J) or Right punch (K). Weapon attacks use the same buttons. In solo Campaign the right button also commands the helper to strike. Online players only see their assigned hand.
+
+
 1. Choose Play → Training → Local play. Try walking forward together, then opposite directions. Try jumping onto the platform or pushing the orange dummies. Tap attacks to conserve shared stamina.
 2. For separate sessions use Play → Create private room. Share the six-character code and the server address. On another device on the same Wi-Fi open http://HOST-LAN-IP:3000 using the host computer's private IPv4 address from ipconfig. Allow Node on the private network if required. Choose Join room and enter the code. Each player clicks Ready.
 3. Training and Boss use two seats. Duo vs Duo needs four separate browser sessions. Seats fill A left, A right, B left, B right. To test on one computer open fresh tabs directly at the URL. Duplicating an active tab can copy its session token.

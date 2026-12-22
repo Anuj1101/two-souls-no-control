@@ -339,7 +339,10 @@ export class Fighter {
     }
     this.energy = Math.min(100, this.energy + rules.regen / 60);
     const assist = this.down ? 0 : recover ? 1.5 : rules.assist;
-    const solo = rules.solo && this.team === 0 && this.a.mode === "Campaign";
+    const solo =
+      rules.solo &&
+      this.team === 0 &&
+      (this.a.mode === "Campaign" || this.a.mode === "Vs CPU");
     if (!solo) this.yaw += (r.z - l.z) * 0.022;
     const rot = new Q().setFromAxisAngle(up, this.yaw);
     const target = (pitch = 0, roll = 0, yaw = 0) =>

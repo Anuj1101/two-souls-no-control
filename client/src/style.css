@@ -306,3 +306,10 @@ button:disabled {
   pointer-events: none;
   user-select: none;
 }
+.punches button{position:fixed;bottom:5%;z-index:4;display:flex;align-items:center;gap:9px;touch-action:none;user-select:none;text-transform:uppercase;font-size:13px;letter-spacing:.04em;border-radius:40px;padding:15px 20px;border:2px solid currentColor;box-shadow:0 5px 18px #04071666}
+.punches small{color:inherit;padding-left:10px}
+.punch-left{left:4%;background:#072450ed;color:#84ceff}
+.punch-right{right:4%;background:#500f26ed;color:#ff9baa;flex-direction:row-reverse}
+.punch-right svg{transform:scaleX(-1)}
+.punches button:active{transform:scale(.94);background:#f1f6ff;color:#15243d}
+@media(max-width:880px){.punches button{bottom:82px;padding:10px 12px;font-size:11px}}

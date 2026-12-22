@@ -1,12 +1,22 @@
+import { duel } from "./duel.ts";
 import { Arena, pos, vel } from "./physics.ts";
 import { campaign } from "./campaign.ts";
 import { gear, type Frame } from "../../shared/model.ts";
 export class Match extends Arena {
   stars = 0;
+  rightPunch = false;
   last = new Map<number, number>();
   step() {
     if (this.result) return;
     if (this.mode === "Campaign") campaign(this);
+    if (this.rules.solo && this.rightPunch) {
+      const hand = this.fighters[0].inputs[1];
+      hand.punch = true;
+      hand.guard = false;
+      hand.aim = 0.28;
+      hand.lift = 0.08;
+    }
+    if (this.mode === "Vs CPU") duel(this);
     if (this.mode === "Boss") {
       const bot = this.fighters[1],
         diff = pos(this.fighters[0].chest).sub(pos(bot.chest));
@@ -124,8 +134,12 @@ export class Match extends Arena {
         : a.hp === b.hp
           ? "Draw"
           : a.hp > b.hp
-            ? "Team A wins"
-            : "Team B wins";
+            ? this.mode === "Vs CPU"
+              ? "You win"
+              : "Team A wins"
+            : this.mode === "Vs CPU"
+              ? "CPU wins"
+              : "Team B wins";
     }
   }
   frame(): Frame {

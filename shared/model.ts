@@ -1,5 +1,6 @@
 export const defaults = {
   level: 1,
+  difficulty: 1,
   solo: false,
   left: "Fist" as Weapon,
   right: "Fist" as Weapon,
@@ -21,7 +22,7 @@ export const limits = {
   regen: [0, 40],
   seconds: [10, 600],
 };
-export const modes = ["Training", "Duo vs Duo", "Boss", "Campaign"];
+export const modes = ["Training", "Duo vs Duo", "Boss", "Campaign", "Vs CPU"];
 export const blank = () => ({
   x: 0,
   z: 0,
@@ -57,7 +58,7 @@ export type Frame = {
   result: string;
 };
 export type Room = {
-  picks:number[];
+  picks: number[];
   code: string;
   mode: string;
   host: number;
