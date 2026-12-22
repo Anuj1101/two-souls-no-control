@@ -31,3 +31,36 @@ test("CPU closes distance and attacks without player input", () => {
     m.close();
   }
 });
+
+test("CPU feet alternate with a planted support foot in duels, boss and campaign", () => {
+  for (const mode of ["Vs CPU", "Boss", "Campaign"]) {
+    for (const difficulty of mode === "Vs CPU" ? [0, 1, 2] : [1]) {
+      const m = new Match(mode, { ...defaults, difficulty });
+      const bot = m.fighters[1],
+        start = bot.chest.translation().z;
+      const order: number[] = [];
+      let drift = 0,
+        samples = 0;
+      for (let i = 0; i < 160; i++) {
+        const prev = bot.legs.map((b) => b.translation());
+        m.step();
+        const feet = bot.legs.map((b) => b.translation());
+        const swing = feet.findIndex(
+          (f, j) => f.y > 0.15 && feet[1 - j].y < 0.115,
+        );
+        if (swing < 0) continue;
+        if (order.at(-1) !== swing) order.push(swing);
+        const j = 1 - swing;
+        drift += Math.hypot(feet[j].x - prev[j].x, feet[j].z - prev[j].z);
+        samples++;
+      }
+      assert.deepEqual(order.slice(0, 4), [0, 1, 0, 1]);
+      assert.ok(
+        samples > 20 && drift / samples < 0.012,
+        mode + " stance foot drift " + drift / samples,
+      );
+      assert.ok(bot.chest.translation().z > start + 1);
+      m.close();
+    }
+  }
+});

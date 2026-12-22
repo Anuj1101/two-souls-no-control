@@ -339,11 +339,13 @@ export class Fighter {
     }
     this.energy = Math.min(100, this.energy + rules.regen / 60);
     const assist = this.down ? 0 : recover ? 1.5 : rules.assist;
-    const solo =
-      rules.solo &&
-      this.team === 0 &&
-      (this.a.mode === "Campaign" || this.a.mode === "Vs CPU");
-    if (!solo) this.yaw += (r.z - l.z) * 0.022;
+    const cpu = this.team > 0 && this.a.mode !== "Duo vs Duo";
+    const autoStep =
+      cpu ||
+      (rules.solo &&
+        this.team === 0 &&
+        (this.a.mode === "Campaign" || this.a.mode === "Vs CPU"));
+    if (!autoStep) this.yaw += (r.z - l.z) * 0.022;
     const rot = new Q().setFromAxisAngle(up, this.yaw);
     const target = (pitch = 0, roll = 0, yaw = 0) =>
       rot
@@ -389,14 +391,15 @@ export class Fighter {
       this.inputs.every(
         (cmd, k) => cmd.punch && !cmd.kick && this.cooldown[k] <= 1,
       );
-    // In solo WASD describes a travel direction. Only the swing foot advances.
+    // Solo and CPU movement specify one travel direction. Only the swing foot advances.
     const travel = new V(l.x, 0, l.z).clampLength(0, 1).applyQuaternion(rot);
     const walking =
-      solo &&
+      autoStep &&
       travel.lengthSq() > 0 &&
       !this.down &&
       !l.jump &&
       !l.kick &&
+      !(cpu && r.kick) &&
       ground &&
       ground.timeOfImpact < 2.04;
     if (!walking) this.strideTick = 0;
@@ -486,14 +489,14 @@ export class Fighter {
       const swing = walking && i === this.swingFoot;
       const lift = swing ? Math.sin(Math.PI * phase) : 0;
       const stride = walking ? (swing ? phase - 0.5 : 0.5 - phase) : 0;
-      const step = solo
+      const step = autoStep
         ? -l.z * stride * 0.8
         : Math.sin(tick * 0.24) * s * move.length() * 0.45;
       servo(
         thigh,
         target(
-          kick ? 1.6 : step + (solo ? lift * 0.65 : -input.z * 0.28),
-          (solo ? l.x * stride * 0.55 : input.x * 0.38) + s * 0.09,
+          kick ? 1.6 : step + (autoStep ? lift * 0.65 : -input.z * 0.28),
+          (autoStep ? l.x * stride * 0.55 : input.x * 0.38) + s * 0.09,
         ),
         assist + 0.4,
       );
@@ -501,7 +504,7 @@ export class Fighter {
         shin,
         target(
           kick ? 1.35 : step - 0.14 - lift * 0.52,
-          solo ? l.x * stride * 0.55 : input.x * 0.18,
+          autoStep ? l.x * stride * 0.55 : input.x * 0.18,
         ),
         assist + 0.4,
       );
@@ -538,10 +541,10 @@ export class Fighter {
           }
         } else {
           foot.applyImpulse(
-            (solo ? new V() : move).clone().multiplyScalar(0.58),
+            (autoStep ? new V() : move).clone().multiplyScalar(0.58),
             true,
           );
-          if (solo) move.set(0, 0, 0);
+          if (autoStep) move.set(0, 0, 0);
           // Hip reaction from pushing off with this foot.
           this.pelvis.applyImpulse(
             move
