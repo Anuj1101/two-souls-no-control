@@ -273,3 +273,17 @@ strong {
     padding: 18px;
   }
 }
+select {
+  background: #20273c;
+  color: white;
+  padding: 8px;
+  margin-left: 8px;
+  border-radius: 6px;
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.hud:has(> div:nth-child(3)) {
+  top: 14%;
+}

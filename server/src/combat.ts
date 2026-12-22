@@ -1,9 +1,12 @@
 import { Arena, pos, vel } from "./physics.ts";
-import type { Frame } from "../../shared/model.ts";
+import { campaign } from "./campaign.ts";
+import { gear, type Frame } from "../../shared/model.ts";
 export class Match extends Arena {
+  stars = 0;
   last = new Map<number, number>();
   step() {
     if (this.result) return;
+    if (this.mode === "Campaign") campaign(this);
     if (this.mode === "Boss") {
       const bot = this.fighters[1],
         diff = pos(this.fighters[0].chest).sub(pos(bot.chest));
@@ -19,7 +22,7 @@ export class Match extends Arena {
         i.recover = !!bot.down;
       });
     }
-    for (const f of this.fighters) f.drive();
+    for (const f of this.fighters) if (f.hp) f.drive();
     const speeds = this.bodies.map(vel);
     this.world.step(this.queue);
     this.queue.drainContactForceEvents((e) => {
@@ -33,7 +36,13 @@ export class Match extends Arena {
         const v = this.shapes[victim],
           s = this.shapes[source],
           f = this.fighters[v.team];
-        if (!f || this.tick - (this.last.get(v.team) ?? -30) < 17) continue;
+        if (
+          !f ||
+          !f.hp ||
+          v.name === "ram" ||
+          this.tick - (this.last.get(v.team) ?? -30) < 17
+        )
+          continue;
         const self = s.team === v.team,
           env = s.team === -1;
         if (!self && !env && speeds[source].length() < speeds[victim].length())
@@ -43,26 +52,66 @@ export class Match extends Arena {
           (!this.rules.environment || v.name === "foot" || v.name === "hand")
         )
           continue;
-        if (self && !["hand", "foot", "elbow", "shin"].includes(s.name))
+        if (self && !["hand", "foot", "elbow", "shin", "ram"].includes(s.name))
           continue;
         const limit = env ? 5.8 : self ? 4.6 : 2.2;
         if (speed < limit) continue;
         const guard = f.inputs.some((i) => i.guard);
+        const shield = f.inputs.some(
+          (i, k) => i.guard && f.loadout[k] === "Shield",
+        );
+        const sourceWeapon =
+          s.name === "ram" ||
+          (s.weapon &&
+            this.bodies[source].collider(0).handle !==
+              [e.collider1(), e.collider2()][ids.indexOf(source)])
+            ? s.weapon
+            : undefined;
+        const power = sourceWeapon ? gear[sourceWeapon].power : 1;
+        if (
+          v.weapon &&
+          v.weapon !== "Fist" &&
+          this.bodies[victim].collider(0).handle !==
+            [e.collider1(), e.collider2()][ids.indexOf(victim)]
+        )
+          continue;
         const amount = Math.round(
           Math.min(28, (speed - limit + 1) * Math.sqrt(impulse) * 1.6) *
             (self ? this.rules.self : 1) *
-            (guard ? 0.3 : 1) *
+            power *
+            (shield ? 0.12 : guard ? 0.3 : 1) *
             (v.name === "head" ? 1.6 : 1),
         );
         if (!amount) continue;
         this.last.set(v.team, this.tick);
         f.hp = Math.max(0, f.hp - amount);
         f.balance = Math.max(0, f.balance - amount * 1.6);
-        this.hits.push({ p: pos(this.bodies[victim]).toArray(), amount, self });
+        this.hits.push({
+          p: pos(this.bodies[victim]).toArray(),
+          amount,
+          self,
+          source: sourceWeapon,
+        });
       }
     });
     this.tick++;
     for (const f of this.fighters) if (pos(f.chest).y < -2) f.hp = 0;
+    if (this.mode === "Campaign") {
+      const [hero, ...bots] = this.fighters;
+      for (const bot of bots)
+        if (!bot.hp && bot.chest.isEnabled())
+          for (const part of bot.parts) part.setEnabled(false);
+      if (!hero.hp) this.result = "Knocked out";
+      else if (bots.every((b) => !b.hp)) {
+        this.stars =
+          1 +
+          Number(hero.hp >= hero.maxHp * 0.5) +
+          Number(hero.hp >= hero.maxHp * 0.8);
+        this.result =
+          this.rules.level === 10 ? "Campaign complete" : "Level cleared";
+      } else if (this.tick >= this.rules.seconds * 60) this.result = "Time up";
+      return;
+    }
     if (
       this.fighters.some((f) => !f.hp) ||
       this.tick >= this.rules.seconds * 60
@@ -81,12 +130,19 @@ export class Match extends Arena {
   }
   frame(): Frame {
     return {
+      stars: this.stars,
       poses: this.bodies.map((b) => {
         const p = b.translation(),
           q = b.rotation();
         return [p.x, p.y, p.z, q.x, q.y, q.z, q.w];
       }),
-      stats: this.fighters.map((f) => [f.hp, f.energy, f.balance, f.down]),
+      stats: this.fighters.map((f) => [
+        f.hp,
+        f.energy,
+        f.balance,
+        f.down,
+        f.maxHp,
+      ]),
       hits: this.hits.splice(0),
       time: this.rules.seconds - this.tick / 60,
       result: this.result,

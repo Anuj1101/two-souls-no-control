@@ -63,7 +63,23 @@ Movement is fighter-relative. Move both legs forward to advance. Use unequal for
 - server/src/physics.ts builds 15 bodies per fighter with Rapier contacts, powered knee hinges, spherical joints, damped angular corrections, foot drive and chest support. The remaining joints use soft target angles and can bend beyond human limits. Movement and jump assistance are arcade-style.
 - server/src/combat.ts handles the basic pursuit bot, impact thresholds, self hits, blocking, cooldowns and scoring. Damage uses pre-step relative speed and contact force integrated over a step. Stronger moving parts get attack priority.
 - server/src/index.ts owns rooms, seat validation, input clamping, a 60 Hz fixed step and snapshots. shared/model.ts defines common types and settings. client/src contains the React menus, Zustand state, input, Three scene, effects and interpolation.
-- Run `npm test` with port 3298 available. Tests cover limb actions, balance, impact damage, grab and throw, joint stability and a four-client timed match with rematch. The tests launch their own server. Run `npm run build` to type-check and bundle.
+- Run `npm test` with ports 3298 and 3299 available. Tests cover limb actions, balance, impact damage, grab and throw, joint stability and a four-client timed match with rematch. The tests launch their own server. Run `npm run build` to type-check and bundle.
 - For a manual synchronization check, connect two browsers to Training, operate one side at a time, compare HP and motion, then reload one browser and confirm its original seat returns. In Duo verify that players three and four only drive the second body. Try Maximum Chaos to check self-damage.
 
-This is a local/LAN MVP. Internet play requires hosting the Node process with WebSocket support. Public deployment, load testing, high-latency compensation, anti-abuse controls, weapons and Battle Royale are outside this build. The bot is a simple scripted opponent. The camera follows from a fixed arena direction. Audio uses synthesized impact tones. No external art assets.
+This is a local/LAN MVP. Internet play requires hosting the Node process with WebSocket support. Public deployment, load testing, high-latency compensation, anti-abuse controls and Battle Royale are outside this build. The bot is a simple scripted opponent. The camera follows from a fixed arena direction. Audio uses synthesized impact tones. No external art assets.
+
+## Campaign and equipment
+
+Open Play → Campaign. Choose Solo to use the online controls for the blue side while a helper mirrors your steps and attacks with the red hand. Local play uses the two keyboard layouts. Create private room lets two browsers cooperate. The host selects the loadout for both hands before starting. In Duo both teams use the same loadout.
+
+| Gear | Stamina per attack | Use |
+|---|---:|---|
+| Fist | 9 | Punch, grab and throw |
+| Sword | 12 | Long reach |
+| Hammer | 19 | Heavy hit with a longer recovery |
+| Shield | 8 | Bash or hold guard for extra protection |
+| Ram | 26 total | Both hands hold one bar. Press punch together to drive it forward. |
+
+Use the normal punch input for equipped attacks. Kick remains available. Choose Fist if you want to grapple. Weapon collisions can hurt your own body. Gear is fixed for the match.
+
+Defeat the Rookie, Boxer, Kicker, Wrestler, Tank, Ninja, Berserker, Twins, Mirror and Soul Crusher before the timer expires. Both twins must fall. The final boss switches to faster attacks below half health. Earn one star for a win, two for retaining at least half your health and three for retaining at least 80%. Next level keeps the room and equipment. Progress is saved per browser origin in local storage and level locks are local to the menu. The AI uses scripted decisions. No account sync, weapon pickups or cosmetic rewards are included.

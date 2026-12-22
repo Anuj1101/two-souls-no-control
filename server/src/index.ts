@@ -5,26 +5,39 @@ import { Server, Socket } from "socket.io";
 import { Match } from "./combat.ts";
 import {
   blank,
+  weapons,
+  levels,
   defaults,
   modes,
   limits,
   type Room,
   type Input,
 } from "../../shared/model.ts";
-const origins = (process.env.CLIENT_ORIGIN || "http://localhost:5173,http://127.0.0.1:5173")
-  .split(",").map(value => new URL(value.trim()).origin);
+const origins = (
+  process.env.CLIENT_ORIGIN || "http://localhost:5173,http://127.0.0.1:5173"
+)
+  .split(",")
+  .map((value) => new URL(value.trim()).origin);
 const app = express(),
   http = createServer(app),
   io = new Server(http, {
     maxHttpBufferSize: 4096,
-    cors: {origin: origins},
+    cors: { origin: origins },
     allowRequest(req, done) {
       const origin = req.headers.origin;
-      done(null, !origin || origins.includes(origin) ||
-        (!process.env.CLIENT_ORIGIN && [ "http://" + req.headers.host, "https://" + req.headers.host ].includes(origin)));
-    }
+      done(
+        null,
+        !origin ||
+          origins.includes(origin) ||
+          (!process.env.CLIENT_ORIGIN &&
+            [
+              "http://" + req.headers.host,
+              "https://" + req.headers.host,
+            ].includes(origin)),
+      );
+    },
   });
-app.get("/health", (_, res) => res.json({ok: true}));
+app.get("/health", (_, res) => res.json({ ok: true }));
 if (!process.env.CLIENT_ORIGIN) app.use(express.static("client/dist"));
 const stride = Math.max(
   1,
@@ -52,10 +65,13 @@ class Table {
     io.to(this.data.code).emit("room", this.data);
   }
   launch() {
+    if (this.game?.stars && this.data.rules.level < levels.length)
+      this.data.rules.level++;
     this.game?.close();
     this.game = new Match(this.data.mode, this.data.rules);
     this.start = Date.now() + 3000;
     this.sent = false;
+    this.update();
     io.to(this.data.code).emit(
       "scene",
       this.game.shapes,
@@ -102,6 +118,16 @@ io.on("connection", (s: Socket) => {
         });
     for (const k of ["collision", "environment"] as const)
       if (typeof rules?.[k] === "boolean") config[k] = rules[k];
+    for (const key of ["left", "right"] as const)
+      if (weapons.includes(rules?.[key])) config[key] = rules[key];
+    if (config.left === "Ram" || config.right === "Ram")
+      config.left = config.right = "Ram";
+    if (mode === "Campaign") {
+      config.level = Number.isInteger(rules?.level)
+        ? clamp(rules.level, 1, levels.length)
+        : 1;
+      config.solo = local === true && rules?.solo === true;
+    }
     const count = mode === modes[1] ? 4 : 2;
     const table = new Table({
       code,

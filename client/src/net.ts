@@ -133,7 +133,7 @@ export function controls(keys: string[][]) {
     if (socket.connected && frame && !frame.result)
       socket.volatile.emit(
         "input",
-        read(room?.local ? 1 : 0),
+        read(room?.local && !room.rules.solo ? 1 : 0),
         room?.local ? read(2) : undefined,
       );
   }, 1000 / 40);

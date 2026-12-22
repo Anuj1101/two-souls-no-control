@@ -1,4 +1,8 @@
 export const defaults = {
+  level: 1,
+  solo: false,
+  left: "Fist" as Weapon,
+  right: "Fist" as Weapon,
   health: 100,
   gravity: 10,
   assist: 1,
@@ -17,7 +21,7 @@ export const limits = {
   regen: [0, 40],
   seconds: [10, 600],
 };
-export const modes = ["Training", "Duo vs Duo", "Boss"];
+export const modes = ["Training", "Duo vs Duo", "Boss", "Campaign"];
 export const blank = () => ({
   x: 0,
   z: 0,
@@ -32,13 +36,20 @@ export const blank = () => ({
 });
 export type Input = ReturnType<typeof blank>;
 export type Shape = {
+  weapon?: Weapon;
   name: string;
   size: number[];
   team: number;
   side: number;
 };
-export type Hit = { p: number[]; amount: number; self: boolean };
+export type Hit = {
+  p: number[];
+  amount: number;
+  source?: Weapon;
+  self: boolean;
+};
 export type Frame = {
+  stars: number;
   poses: number[][];
   stats: number[][];
   hits: Hit[];
@@ -53,4 +64,25 @@ export type Room = {
   ready: boolean[];
   rules: Rules;
   local: boolean;
+};
+export const levels = [
+  "Rookie",
+  "Boxer",
+  "Kicker",
+  "Wrestler",
+  "Tank",
+  "Ninja",
+  "Berserker",
+  "Twins",
+  "Mirror",
+  "Soul Crusher",
+];
+export const weapons = ["Fist", "Sword", "Hammer", "Shield", "Ram"] as const;
+export type Weapon = (typeof weapons)[number];
+export const gear = {
+  Ram: { cost: 13, delay: 44, power: 2.4 },
+  Fist: { cost: 9, delay: 26, power: 1 },
+  Sword: { cost: 12, delay: 29, power: 1.4 },
+  Hammer: { cost: 19, delay: 46, power: 2 },
+  Shield: { cost: 8, delay: 32, power: 0.65 },
 };

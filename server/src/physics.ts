@@ -2,6 +2,8 @@ import R from "@dimforge/rapier3d-compat";
 import { Vector3 as V, Quaternion as Q, Euler } from "three";
 import {
   blank,
+  gear,
+  type Weapon,
   defaults,
   type Rules,
   type Shape,
@@ -77,6 +79,8 @@ export class Arena {
     }
     this.fighters.push(new Fighter(this, 0));
     if (mode !== "Training") this.fighters.push(new Fighter(this, 1));
+    if (mode === "Campaign" && rules.level === 8)
+      this.fighters.push(new Fighter(this, 2));
   }
   box(
     name: string,
@@ -123,6 +127,8 @@ export class Fighter {
   yaw: number;
   parts: R.RigidBody[] = [];
   legs: R.RigidBody[] = [];
+  maxHp: number;
+  loadout: Weapon[];
   hands: R.RigidBody[] = [];
   pelvis: R.RigidBody;
   chest: R.RigidBody;
@@ -131,7 +137,27 @@ export class Fighter {
     public team: number,
   ) {
     this.hp = a.rules.health;
-    this.yaw = team * Math.PI;
+    this.yaw = team ? Math.PI : 0;
+    const level = a.mode === "Campaign" ? a.rules.level : 0;
+    if (team && level)
+      this.hp = Math.round(
+        a.rules.health *
+          [1, 0.45, 0.55, 0.65, 0.75, 1.25, 0.8, 0.95, 0.55, 1, 1.45][level],
+      );
+    this.maxHp = this.hp;
+    this.loadout =
+      team && level && level !== 9
+        ? [
+            level === 5
+              ? "Shield"
+              : level === 6
+                ? "Sword"
+                : level === 10
+                  ? "Hammer"
+                  : "Fist",
+            level === 7 || level === 10 ? "Sword" : "Fist",
+          ]
+        : [a.rules.left, a.rules.right];
     const dir = team ? -1 : 1;
     const part = (
       name: string,
@@ -141,7 +167,16 @@ export class Fighter {
       m: number,
       s = 0,
     ) => {
-      const b = a.box(name, size, x * dir, y, dir * 1.8, m, team, s);
+      const b = a.box(
+        name,
+        size,
+        x * dir + (team && level === 8 ? (team === 1 ? -1.15 : 1.15) : 0),
+        y,
+        dir * 1.8,
+        m,
+        team,
+        s,
+      );
       b.setRotation(new Q().setFromAxisAngle(up, this.yaw), true);
       this.parts.push(b);
       return b;
@@ -181,7 +216,32 @@ export class Fighter {
         link(p, b, i ? 0 : s * 0.44, [0.2, -0.19, -0.17][i], h / 2);
         p = b;
       }
+      const weapon = this.loadout[this.hands.length];
       this.hands.push(p);
+      a.shapes[p.userData as number].weapon = weapon;
+      // Extra hand colliders follow the arm servo and resolve physical weapon contacts.
+      const attach = (
+        w: number,
+        h: number,
+        d: number,
+        y: number,
+        m: number,
+      ) => {
+        a.world.createCollider(
+          R.ColliderDesc.cuboid(w / 2, h / 2, d / 2)
+            .setTranslation(0, y, 0)
+            .setMass(m)
+            .setCollisionGroups(p.collider(0).collisionGroups())
+            .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS),
+          p,
+        );
+      };
+      if (weapon === "Sword") attach(0.115, 0.64, 0.08, -0.46, 0.23);
+      if (weapon === "Hammer") {
+        attach(0.07, 0.36, 0.07, -0.3, 0.1);
+        attach(0.33, 0.22, 0.25, -0.56, 0.65);
+      }
+      if (weapon === "Shield") attach(0.5, 0.13, 0.52, -0.2, 0.42);
       p = this.pelvis;
       for (const [i, name] of ["thigh", "shin", "foot"].entries()) {
         const b = part(
@@ -217,6 +277,34 @@ export class Fighter {
         p = b;
       }
       this.legs.push(p);
+    }
+    if (this.loadout[0] === "Ram") {
+      const center = pos(this.hands[0]).lerp(pos(this.hands[1]), 0.5);
+      const ram = a.box(
+        "ram",
+        [1.18, 0.23, 0.28],
+        center.x,
+        center.y,
+        center.z - dir * 0.3,
+        1.8,
+        team,
+      );
+      ram.setRotation(new Q().setFromAxisAngle(up, this.yaw), true);
+      this.parts.push(ram);
+      a.shapes[ram.userData as number].weapon = "Ram";
+      this.hands.forEach((hand, i) =>
+        a.world
+          .createImpulseJoint(
+            R.JointData.spherical(
+              new V(0, 0, -0.15),
+              new V(i ? 0.44 : -0.44, 0, 0.15),
+            ),
+            hand,
+            ram,
+            true,
+          )
+          .setContactsEnabled(false),
+      );
     }
   }
   reach = [0, 0];
@@ -289,6 +377,12 @@ export class Fighter {
       );
     }
     for (const b of this.parts.slice(0, 3)) servo(b, rot, assist);
+    const tandem =
+      this.loadout[0] === "Ram" &&
+      this.energy >= 26 &&
+      this.inputs.every(
+        (cmd, k) => cmd.punch && !cmd.kick && this.cooldown[k] <= 1,
+      );
     for (const [i, input] of this.inputs.entries()) {
       const s = i ? 1 : -1;
       const [arm, elbow, hand, thigh, shin, foot] = this.parts.slice(3 + i * 6);
@@ -298,22 +392,38 @@ export class Fighter {
       const move = new V(input.x, 0, input.z)
         .applyQuaternion(rot)
         .clampLength(0, 1);
+      const weapon = this.loadout[i],
+        spec = gear[input.kick ? "Fist" : weapon];
       if (this.cooldown[i] > 0) this.cooldown[i]--;
       if (
         !this.cooldown[i] &&
-        this.energy >= 9 &&
-        (input.punch || input.kick)
+        this.energy >= spec.cost &&
+        ((weapon === "Ram" ? tandem : input.punch) || input.kick)
       ) {
-        this.cooldown[i] = 26;
+        this.cooldown[i] = spec.delay;
         this.strike[i] = input.kick ? "kick" : "punch";
-        this.energy -= 9;
+        this.energy -= spec.cost;
         const b = input.kick ? foot : hand;
         b.applyImpulse(
-          forward.clone().multiplyScalar(input.kick ? 10 : 8),
+          forward
+            .clone()
+            .multiplyScalar(
+              input.kick
+                ? 10
+                : weapon === "Ram"
+                  ? 13
+                  : weapon === "Hammer"
+                    ? 14
+                    : weapon === "Sword"
+                      ? 10
+                      : 8,
+            ),
           true,
         );
       }
-      const active = this.cooldown[i] > 14;
+      const active =
+        this.cooldown[i] >
+        (this.strike[i] === "kick" ? 26 : gear[weapon].delay) - 12;
       const kick = active && this.strike[i] === "kick",
         punch = active && !kick;
       const pitch = input.guard
@@ -331,7 +441,21 @@ export class Fighter {
         ),
         1.35,
       );
-      servo(hand, target(pitch, 0, input.aim), 1);
+      servo(
+        hand,
+        target(
+          weapon === "Fist"
+            ? pitch
+            : input.guard
+              ? 1.55
+              : punch
+                ? pitch
+                : 1.12 + input.lift * 0.58,
+          0,
+          input.aim,
+        ),
+        weapon === "Fist" ? 1 : 1.6,
+      );
       const step = Math.sin(tick * 0.24) * s * move.length() * 0.45;
       servo(
         thigh,
@@ -365,7 +489,7 @@ export class Fighter {
         }
       }
       this.reach[i] = input.grab ? this.reach[i] + 1 : 0;
-      if (input.grab && !punch && !this.held[i]) {
+      if (weapon === "Fist" && input.grab && !punch && !this.held[i]) {
         const near = this.a.bodies
           .filter(
             (b) =>

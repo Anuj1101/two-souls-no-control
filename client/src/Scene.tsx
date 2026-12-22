@@ -33,7 +33,21 @@ function Box({
     </mesh>
   );
 }
-function Part({ name, side, size, team }: Shape) {
+function Part({ name, side, size, team, weapon }: Shape) {
+  if (name === "ram")
+    return (
+      <>
+        <Box size={size} color="#495174" />
+        {[-1, 0, 1].map((i) => (
+          <Box
+            key={i}
+            p={[i * 0.44, 0, 0]}
+            size={[0.16, 0.245, 0.3]}
+            color={i === 0 ? "#ffc841" : i < 0 ? blue : red}
+          />
+        ))}
+      </>
+    );
   const accent = team === 1 ? "#ffad2e" : lime;
   const color =
     side < 0
@@ -55,6 +69,25 @@ function Part({ name, side, size, team }: Shape) {
   return (
     <>
       <Box size={size} color={color} round={team !== -1} />
+      {weapon === "Sword" && (
+        <>
+          <Box size={[0.115, 0.64, 0.08]} p={[0, -0.46, 0]} color="#cbfbff" />
+          <Box size={[0.39, 0.075, 0.14]} p={[0, -0.16, 0]} color="#ffd540" />
+        </>
+      )}
+      {weapon === "Hammer" && (
+        <>
+          <Box size={[0.07, 0.36, 0.07]} p={[0, -0.3, 0]} color="#d99741" />
+          <Box size={[0.33, 0.22, 0.25]} p={[0, -0.56, 0]} color="#4a5065" />
+          <Box size={[0.08, 0.23, 0.26]} p={[0, -0.56, 0]} color="#ffc031" />
+        </>
+      )}
+      {weapon === "Shield" && (
+        <>
+          <Box size={[0.5, 0.13, 0.52]} p={[0, -0.2, 0]} color="#acc1dc" />
+          <Box size={[0.4, 0.06, 0.42]} p={[0, -0.27, 0]} color={color} />
+        </>
+      )}
       {name === "head" && (
         <>
           <Box p={[0, 0, -0.195]} size={[0.46, 0.29, 0.12]} color={ink} />
@@ -158,6 +191,9 @@ function World() {
       const a = stream.from[i],
         b = stream.to[i];
       if (!a || !b) return;
+      g.visible =
+        shapes[i].team < 0 ||
+        useGame.getState().frame?.stats[shapes[i].team]?.[0] !== 0;
       g.position.fromArray(a).lerp(new Vector3().fromArray(b), alpha);
       g.quaternion
         .fromArray(a, 3)
@@ -166,7 +202,10 @@ function World() {
     const center = list.current.children[index].position.clone();
     center.y = 1;
     const other = shapes.findIndex(
-      (s) => s.team === 1 - (seat >> 1) && s.name === "torso",
+      (s) =>
+        (s.team === 1 - (seat >> 1) || s.team === 2) &&
+        s.name === "torso" &&
+        useGame.getState().frame?.stats[s.team]?.[0] !== 0,
     );
     let distance = 5;
     if (other >= 0) {

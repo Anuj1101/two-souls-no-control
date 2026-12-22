@@ -63,3 +63,38 @@ test(
     for (const [, , f] of await Promise.all(restart)) assert.equal(f.time, 10);
   },
 );
+test(
+  "solo campaign advances after a win and keeps loadout",
+  { timeout: 18000 },
+  async (t) => {
+    const server = spawn(
+      process.execPath,
+      ["--import", "tsx", "server/src/index.ts"],
+      { env: { ...process.env, PORT: "3299" } },
+    );
+    const s = io("http://127.0.0.1:3299");
+    t.after(() => {
+      s.disconnect();
+      server.kill();
+    });
+    await next(s, "connect");
+    s.emit("create", "Campaign", true, {
+      solo: true,
+      left: "Sword",
+      right: "Hammer",
+      health: 40,
+    });
+    await next(s, "scene");
+    const timer = setInterval(
+      () => s.emit("input", { z: -1, punch: true }),
+      50,
+    );
+    t.after(() => clearInterval(timer));
+    const [finished] = await next(s, "frame", (f: Frame) => !!f.result);
+    assert.ok(finished.stars);
+    s.emit("restart");
+    const [room] = await next(s, "room");
+    assert.equal(room.rules.level, 2);
+    assert.equal(room.rules.left, "Sword");
+  },
+);

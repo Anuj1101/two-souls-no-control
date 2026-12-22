@@ -2,7 +2,14 @@ import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { Scene } from "./Scene";
 import { socket, useGame, actions, controls, initial, sound } from "./net";
-import { defaults, modes, limits } from "../../shared/model";
+import {
+  defaults,
+  modes,
+  limits,
+  levels,
+  weapons,
+  type Weapon,
+} from "../../shared/model";
 import "./style.css";
 const role = (i: number) =>
   "TEAM " + (i < 2 ? "A" : "B") + " / " + (i % 2 ? "RIGHT" : "LEFT");
@@ -26,9 +33,20 @@ function App() {
     const id = setInterval(() => time(Date.now()), 150);
     return () => clearInterval(id);
   }, []);
-  const create = (local: boolean) => {
+  const [stars, setStars] = useState<number[]>(() =>
+    JSON.parse(localStorage.soulStars || "[]"),
+  );
+  useEffect(() => {
+    if (!frame?.stars || !room) return;
+    const next = [...stars],
+      i = room.rules.level - 1;
+    next[i] = Math.max(next[i] || 0, frame.stars);
+    localStorage.soulStars = JSON.stringify(next);
+    setStars(next);
+  }, [frame]);
+  const create = (local: boolean, solo = false) => {
     sound();
-    socket.emit("create", mode, local, rules);
+    socket.emit("create", mode, local, { ...rules, solo });
   };
   const ready = () => {
     sound();
@@ -96,6 +114,63 @@ function App() {
                         ? "Four online players. Two bodies. Last team standing."
                         : "Pair up against a computer-controlled fighter."}
                   </p>
+                  {mode === "Campaign" && (
+                    <>
+                      <div className="grid grid-cols-2 gap-1">
+                        {levels.map((name, i) => (
+                          <button
+                            key={name}
+                            disabled={i > 0 && !stars[i - 1] && !stars[i]}
+                            className={rules.level === i + 1 ? "selected" : ""}
+                            onClick={() => edit({ ...rules, level: i + 1 })}
+                          >
+                            {i + 1} · {name} {"★".repeat(stars[i] || 0)}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                  <div className="flex gap-2 my-3">
+                    {(["left", "right"] as const).map((side) => (
+                      <label
+                        key={side}
+                        className={side === "left" ? "blue" : "red"}
+                      >
+                        {side}{" "}
+                        <select
+                          value={rules[side]}
+                          onChange={(e) =>
+                            edit({
+                              ...rules,
+                              ...(e.target.value === "Ram"
+                                ? { left: "Ram", right: "Ram" }
+                                : rules.left === "Ram"
+                                  ? { left: "Fist", right: "Fist" }
+                                  : {}),
+                              [side]: e.target.value as Weapon,
+                            })
+                          }
+                        >
+                          {weapons.map((w) => (
+                            <option key={w}>{w}</option>
+                          ))}
+                        </select>
+                      </label>
+                    ))}
+                  </div>
+                  <div className="text-sm mb-3">
+                    Punch to strike · Sword for reach · Hammer for power · Guard
+                    with shield · Grab with fist · Ram occupies both hands,
+                    punch together
+                  </div>
+                  {mode === "Campaign" && (
+                    <button
+                      className="primary mb-2"
+                      onClick={() => create(true, true)}
+                    >
+                      Solo · AI partner
+                    </button>
+                  )}
                   <button onClick={() => page("Settings")}>
                     Match settings &nbsp; ⚙
                   </button>
@@ -242,6 +317,10 @@ function App() {
           </button>
           <small>{room.mode} · Room code</small>
           <h2>{room.code}</h2>
+          <p>
+            {room.mode === "Campaign" && levels[room.rules.level - 1] + " · "}
+            {room.rules.left} / {room.rules.right}
+          </p>
           {room.seats.map((id, i) => (
             <label key={i}>
               <b className={i % 2 ? "red" : "blue"}>
@@ -265,12 +344,16 @@ function App() {
             <strong key={i} id={"hit" + i} />
           ))}
           <div className="hud">
-            {frame.stats.map(([hp, en, bal, down], i) => (
+            {frame.stats.map(([hp, en, bal, down, max], i) => (
               <div key={i}>
                 <b>
-                  TEAM {i ? "B" : "A"} &nbsp; {down ? "FALLEN" : hp + " HP"}
+                  {room.mode === "Campaign" && i
+                    ? levels[room.rules.level - 1] +
+                      (room.rules.level === 8 ? " " + i : "")
+                    : "TEAM " + (i ? "B" : "A")}{" "}
+                  &nbsp; {down ? "FALLEN" : hp + " HP"}
                 </b>
-                {[hp / room.rules.health, en / 100, bal / 100].map((n, j) => (
+                {[hp / max, en / 100, bal / 100].map((n, j) => (
                   <div key={j} className="bar">
                     <div
                       style={{
@@ -286,16 +369,30 @@ function App() {
           </div>
           <div className="clock">{Math.ceil(frame.time)}</div>
           <div className="hint">
-            {room.local
-              ? "L · WASD / F G H     |     R · Arrows / J K L"
-              : role(seat) + "   ·   " + room.code}{" "}
+            {room.rules.solo
+              ? "Solo · Left hand / AI right"
+              : room.local
+                ? "L · WASD / F G H     |     R · Arrows / J K L"
+                : role(seat) + "   ·   " + room.code}{" "}
             &nbsp; <button onClick={leave}>Leave</button>
           </div>
           {frame.result ? (
             <section className="panel overlay">
               <h2>{frame.result}</h2>
+              {!!frame.stars && (
+                <p>
+                  {"★".repeat(frame.stars)}
+                  {"☆".repeat(3 - frame.stars)} · {levels[room.rules.level - 1]}
+                </p>
+              )}
               <button className="primary" onClick={ready}>
-                {room.ready[seat] ? "Ready · waiting for others" : "Rematch"}
+                {room.ready[seat]
+                  ? "Ready · waiting for others"
+                  : frame.stars && room.rules.level < 10
+                    ? "Next level"
+                    : room.mode === "Campaign"
+                      ? "Retry"
+                      : "Rematch"}
               </button>
               <button className="mt-2" onClick={leave}>
                 Main menu
