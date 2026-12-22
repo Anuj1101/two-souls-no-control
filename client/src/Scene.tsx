@@ -1,3 +1,4 @@
+import { roster, pair } from "../../shared/roster";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { useRef, useEffect } from "react";
 import { Group, Quaternion, Vector3 } from "three";
@@ -33,7 +34,84 @@ function Box({
     </mesh>
   );
 }
-function Part({ name, side, size, team, weapon }: Shape) {
+function Helmet({ id, s }: { id: number; s: number }) {
+  const { style, color, trim } = roster[id];
+  return (
+    <group position={[s * 0.137, 0.215, 0]}>
+      {style === "fin" && (
+        <group rotation-z={-s * 0.36}>
+          <Box size={[0.07, 0.23, 0.26]} p={[0, 0.075, 0]} color={color} />
+          <Box size={[0.078, 0.08, 0.27]} p={[0, 0.135, 0]} color={trim} />
+        </group>
+      )}
+      {style === "ears" && (
+        <mesh position={[0, 0.064, 0]} rotation={[0, 0.78, -s * 0.22]}>
+          <coneGeometry args={[0.144, 0.24, 4]} />
+          <meshStandardMaterial color={color} />
+        </mesh>
+      )}
+      {style === "visor" && (
+        <>
+          <Box
+            size={[0.11, 0.31, 0.26]}
+            p={[s * 0.115, -0.17, 0]}
+            color={trim}
+          />
+          <Box
+            size={[0.13, 0.12, 0.16]}
+            p={[s * 0.12, -0.16, 0]}
+            color={color}
+          />
+        </>
+      )}
+      {style === "horn" && (
+        <group rotation-z={-s * 0.68}>
+          <Box size={[0.13, 0.18, 0.14]} p={[s * 0.05, 0.01, 0]} color={trim} />
+          <mesh position={[s * 0.06, 0.18, 0]} rotation-z={s * 0.45}>
+            <coneGeometry args={[0.09, 0.22, 6]} />
+            <meshStandardMaterial color="#ffe9ae" />
+          </mesh>
+        </group>
+      )}
+      {style === "antenna" && (
+        <group rotation-z={-s * 0.3}>
+          <Box size={[0.034, 0.24, 0.034]} p={[0, 0.09, 0]} color={trim} />
+          <mesh position={[0, 0.21, 0]}>
+            <sphereGeometry args={[0.067, 10, 8]} />
+            <meshStandardMaterial
+              color={color}
+              emissive={color}
+              emissiveIntensity={0.45}
+            />
+          </mesh>
+        </group>
+      )}
+      {style === "crown" && (
+        <>
+          {[0, 1, 2].map((i) => (
+            <group key={i} rotation-z={-s * i * 0.18}>
+              <Box
+                size={[0.062, 0.15 + i * 0.065, 0.11]}
+                p={[s * (i * 0.067 - 0.076), 0.04, 0]}
+                color={i === 1 ? trim : color}
+              />
+            </group>
+          ))}
+        </>
+      )}
+    </group>
+  );
+}
+function Part({
+  name,
+  side,
+  size,
+  team,
+  weapon,
+  ids = [0, 1],
+}: Shape & { ids?: number[] }) {
+  const suit = roster[ids[side === 1 ? 1 : 0]];
+
   if (name === "ram")
     return (
       <>
@@ -68,7 +146,38 @@ function Part({ name, side, size, team, weapon }: Shape) {
           )[name] || ink;
   return (
     <>
-      <Box size={size} color={color} round={team !== -1} />
+      {name === "head" || name === "torso" ? (
+        ids.map((id, i) => {
+          const s = i ? 1 : -1,
+            c = roster[id];
+          return (
+            <group key={i}>
+              <Box
+                size={[size[0] / 2, size[1], size[2]]}
+                p={[(s * size[0]) / 4, 0, 0]}
+                color={c.color}
+              />
+              {name === "head" ? (
+                <Helmet id={id} s={s} />
+              ) : (
+                <Box
+                  size={[size[0] * 0.32, size[1] * 0.74, size[2] + 0.025]}
+                  p={[s * size[0] * 0.24, 0, 0]}
+                  color={c.trim}
+                />
+              )}
+            </group>
+          );
+        })
+      ) : (
+        <Box
+          size={size}
+          color={
+            side && ["arm", "shin", "thigh"].includes(name) ? suit.color : color
+          }
+          round={team !== -1}
+        />
+      )}
       {weapon === "Sword" && (
         <>
           <Box size={[0.115, 0.64, 0.08]} p={[0, -0.46, 0]} color="#cbfbff" />
@@ -118,7 +227,7 @@ function Part({ name, side, size, team, weapon }: Shape) {
         <Box
           size={[size[0] + 0.01, 0.06, size[2] + 0.01]}
           p={[0, -0.1, 0]}
-          color={ink}
+          color={color}
         />
       )}
       {name === "dummy" && (
@@ -127,17 +236,29 @@ function Part({ name, side, size, team, weapon }: Shape) {
     </>
   );
 }
-function Hero() {
+function Hero({ ids }: { ids: number[] }) {
   const g = useRef<Group>(null!);
   useFrame(({ clock }) => {
     g.current.rotation.y = 2.62 + 0.16 * Math.sin(clock.elapsedTime);
-    g.current.position.y = Math.sin(clock.elapsedTime * 2) * 0.04;
+    g.current.position.y = 0.25 + Math.sin(clock.elapsedTime * 2) * 0.04;
   });
   return (
     <group ref={g} rotation={[0.12, 2.7, 0.1]}>
-      <Part name="torso" size={[0.86, 0.78, 0.54]} side={0} team={0} />
+      <Part
+        ids={ids}
+        name="torso"
+        size={[0.86, 0.78, 0.54]}
+        side={0}
+        team={0}
+      />
       <group position={[0, 0.76, 0]} scale={1.48}>
-        <Part name="head" size={[0.52, 0.47, 0.43]} team={0} side={0} />
+        <Part
+          ids={ids}
+          name="head"
+          size={[0.52, 0.47, 0.43]}
+          team={0}
+          side={0}
+        />
       </group>
       <Box size={[0.63, 0.27, 0.44]} p={[0, -0.48, 0]} color={ink} />
       {[-1, 1].map((s) => (
@@ -178,6 +299,7 @@ function Hero() {
   );
 }
 function World() {
+  const room = useGame((s) => s.room)!;
   const shapes = useGame((s) => s.shapes),
     seat = useGame((s) => s.seat);
   const list = useRef<Group>(null!),
@@ -229,7 +351,7 @@ function World() {
       <group ref={list}>
         {shapes.map((s, i) => (
           <group key={i}>
-            <Part {...s} />
+            <Part {...s} ids={s.team >= 0 ? pair(room, s.team) : undefined} />
           </group>
         ))}
       </group>
@@ -306,7 +428,13 @@ function Effects() {
     </group>
   );
 }
-export function Scene({ play }: { play: boolean }) {
+export function Scene({
+  play,
+  ids = [0, 1],
+}: {
+  play: boolean;
+  ids?: number[];
+}) {
   return (
     <Canvas shadows dpr={[1, 1.5]} camera={{ position: [0, 0.35, 5], fov: 44 }}>
       <hemisphereLight intensity={1.8} groundColor="#909bbf" />
@@ -325,7 +453,7 @@ export function Scene({ play }: { play: boolean }) {
         intensity={2.4}
         color="#99ccff"
       />
-      {play ? <World /> : <Hero />}
+      {play ? <World /> : <Hero ids={ids} />}
     </Canvas>
   );
 }

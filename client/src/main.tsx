@@ -1,3 +1,5 @@
+import { Picker } from "./Picker";
+import { pair, roster, validPick } from "../../shared/roster";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { Scene } from "./Scene";
@@ -24,6 +26,16 @@ function App() {
     [code, enter] = useState(""),
     [mode, select] = useState(modes[0]),
     [rules, edit] = useState(defaults);
+  const [picks, choose] = useState(() =>
+    [0, 1].map((i) => {
+      const id = Number(localStorage.getItem("soulPick" + i) ?? i);
+      return validPick(id) ? id : i;
+    }),
+  );
+  const pick = (side: number, id: number) => {
+    localStorage.setItem("soulPick" + side, String(id));
+    choose((prev) => prev.map((p, i) => (i === side ? id : p)));
+  };
   const [keys, bind] = useState<string[][]>(
     () => JSON.parse(localStorage.keysTS || "null") || initial,
   );
@@ -46,7 +58,7 @@ function App() {
   }, [frame]);
   const create = (local: boolean, solo = false) => {
     sound();
-    socket.emit("create", mode, local, { ...rules, solo });
+    socket.emit("create", mode, local, { ...rules, solo, picks });
   };
   const ready = () => {
     sound();
@@ -66,7 +78,7 @@ function App() {
             <section className="home">
               <div className="poster">
                 <div className="disc" />
-                <Scene play={false} />
+                <Scene play={false} ids={picks} />
               </div>
               <article>
                 <small>● &nbsp; CO-OP PHYSICS BRAWLER</small>
@@ -114,6 +126,7 @@ function App() {
                         ? "Four online players. Two bodies. Last team standing."
                         : "Pair up against a computer-controlled fighter."}
                   </p>
+                  {mode !== modes[1] && <Picker ids={picks} change={pick} />}
                   {mode === "Campaign" && (
                     <>
                       <div className="grid grid-cols-2 gap-1">
@@ -321,10 +334,17 @@ function App() {
             {room.mode === "Campaign" && levels[room.rules.level - 1] + " · "}
             {room.rules.left} / {room.rules.right}
           </p>
+          <Picker
+            ids={pair(room, seat >> 1)}
+            seat={seat % 2}
+            locked={room.ready[seat]}
+            change={(_, id) => socket.emit("pick", id)}
+          />
           {room.seats.map((id, i) => (
             <label key={i}>
               <b className={i % 2 ? "red" : "blue"}>
-                {role(i)} {seat === i ? "· YOU" : ""}
+                {role(i)} {id && roster[room.picks?.[i] ?? i].name}{" "}
+                {seat === i ? "· YOU" : ""}
               </b>
               {!id ? "Open" : room.ready[i] ? "Ready ✓" : "Joined"}
             </label>
@@ -353,6 +373,14 @@ function App() {
                     : "TEAM " + (i ? "B" : "A")}{" "}
                   &nbsp; {down ? "FALLEN" : hp + " HP"}
                 </b>
+                <div className="text-xs">
+                  {pair(room, i).map((id, j) => (
+                    <span key={j} className={j ? "red" : "blue"}>
+                      {j ? " / " : ""}
+                      {roster[id].name}
+                    </span>
+                  ))}
+                </div>
                 {[hp / max, en / 100, bal / 100].map((n, j) => (
                   <div key={j} className="bar">
                     <div

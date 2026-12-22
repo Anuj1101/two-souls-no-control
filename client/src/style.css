@@ -287,3 +287,10 @@ button:disabled {
 .hud:has(> div:nth-child(3)) {
   top: 14%;
 }
+.picker{display:grid;grid-template-columns:32% 1fr;align-items:center;gap:12px;background:#0b1020;padding:12px;border:1px solid #313959;border-radius:14px;margin:12px 0}
+.preview{height:155px;min-width:0;background:radial-gradient(ellipse,#393f62,transparent 73%)}
+.roles,.cast{display:grid;gap:5px;margin-top:8px;grid-template-columns:repeat(2,1fr)}
+.cast{grid-template-columns:repeat(3,1fr)}
+.picker button{padding:8px 2px;font-size:13px}
+.cast button[aria-pressed=true]{border-color:currentColor;box-shadow:inset 0 -3px currentColor;background:#363850}
+@media(max-width:540px){.picker{grid-template-columns:1fr}.preview{height:115px}}

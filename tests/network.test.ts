@@ -48,6 +48,9 @@ test(
       const [n] = await next(s, "seat");
       assert.equal(n, i);
     }
+    const changed = all.map(s=>next(s,"room",r=>r.picks[2]===5));
+    all[2].emit("pick",999);all[2].emit("pick",5,0);
+    for(const [r] of await Promise.all(changed))assert.deepEqual(r.picks,[0,1,5,3]);
     const scenes = all.map((s) => next(s, "scene"));
     all.forEach((s) => s.emit("ready"));
     await Promise.all(scenes);

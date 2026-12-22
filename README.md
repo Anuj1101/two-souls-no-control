@@ -83,3 +83,7 @@ Open Play → Campaign. Choose Solo to use the online controls for the blue side
 Use the normal punch input for equipped attacks. Kick remains available. Choose Fist if you want to grapple. Weapon collisions can hurt your own body. Gear is fixed for the match.
 
 Defeat the Rookie, Boxer, Kicker, Wrestler, Tank, Ninja, Berserker, Twins, Mirror and Soul Crusher before the timer expires. Both twins must fall. The final boss switches to faster attacks below half health. Earn one star for a win, two for retaining at least half your health and three for retaining at least 80%. Next level keeps the room and equipment. Progress is saved per browser origin in local storage and level locks are local to the menu. The AI uses scripted decisions. No account sync, weapon pickups or cosmetic rewards are included.
+
+## Characters
+
+Choose Volt, Lynx, Atlas, Brim, Orbit or Frost under Play. Click the L or R name above the roster to edit that half. Pick the same character twice for a matching outfit. Solo and shared-keyboard choices are saved in this browser. In a private room, each player selects their own character in the lobby. Cancel Ready to change it before the match. The two halves share one body, health and stamina. Helmet and armor choices are cosmetic. The Mirror copies your pair.

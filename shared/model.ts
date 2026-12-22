@@ -57,6 +57,7 @@ export type Frame = {
   result: string;
 };
 export type Room = {
+  picks:number[];
   code: string;
   mode: string;
   host: number;

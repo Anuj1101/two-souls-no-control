@@ -1,3 +1,4 @@
+import { validPick } from "../../shared/roster.ts";
 import express from "express";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
@@ -135,6 +136,11 @@ io.on("connection", (s: Socket) => {
       local: local === true,
       host: 0,
       rules: config,
+      picks: Array.from({ length: count }, (_, i) =>
+        (i === 0 || local === true) && validPick(rules?.picks?.[i])
+          ? rules.picks[i]
+          : i,
+      ),
       seats: Array(count).fill(""),
       ready: Array(count).fill(false),
     });
@@ -153,6 +159,19 @@ io.on("connection", (s: Socket) => {
     const free = d.seats.findIndex((id, i) => !id && !table.tokens[i]);
     if (free < 0) return fail("Room full");
     sit(table, free);
+  });
+  s.on("pick", (id) => {
+    if (
+      !t ||
+      t.game ||
+      t.data.local ||
+      t.data.ready[seat] ||
+      !validPick(id) ||
+      t.data.picks[seat] === id
+    )
+      return;
+    t.data.picks[seat] = id;
+    t.update();
   });
   s.on("ready", () => {
     if (!t || t.data.local || (t.game && !t.game.result)) return;
