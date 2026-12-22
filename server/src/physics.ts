@@ -312,6 +312,8 @@ export class Fighter {
   strike = ["", ""];
   held: (R.ImpulseJoint | null)[] = [null, null];
   jumpAt = 0;
+  strideTick = 0;
+  swingFoot = 0;
   drive() {
     const { tick, rules, world } = this.a;
     const [l, r] = this.inputs;
@@ -337,7 +339,8 @@ export class Fighter {
     }
     this.energy = Math.min(100, this.energy + rules.regen / 60);
     const assist = this.down ? 0 : recover ? 1.5 : rules.assist;
-    this.yaw += (r.z - l.z) * 0.022;
+    const solo = rules.solo && this.team === 0 && this.a.mode === "Campaign";
+    if (!solo) this.yaw += (r.z - l.z) * 0.022;
     const rot = new Q().setFromAxisAngle(up, this.yaw);
     const target = (pitch = 0, roll = 0, yaw = 0) =>
       rot
@@ -383,6 +386,27 @@ export class Fighter {
       this.inputs.every(
         (cmd, k) => cmd.punch && !cmd.kick && this.cooldown[k] <= 1,
       );
+    // In solo WASD describes a travel direction. Only the swing foot advances.
+    const travel = new V(l.x, 0, l.z).clampLength(0, 1).applyQuaternion(rot);
+    const walking =
+      solo &&
+      travel.lengthSq() > 0 &&
+      !this.down &&
+      !l.jump &&
+      !l.kick &&
+      ground &&
+      ground.timeOfImpact < 2.04;
+    if (!walking) this.strideTick = 0;
+    else if (this.strideTick >= 18) {
+      const landed =
+        pos(this.legs[this.swingFoot]).y <
+        top.y + 0.3 - ground.timeOfImpact + 0.115;
+      if (landed || this.strideTick >= 25) {
+        this.swingFoot = 1 - this.swingFoot;
+        this.strideTick = 0;
+      }
+    }
+    const phase = walking ? Math.min(1, ++this.strideTick / 18) : 0;
     for (const [i, input] of this.inputs.entries()) {
       const s = i ? 1 : -1;
       const [arm, elbow, hand, thigh, shin, foot] = this.parts.slice(3 + i * 6);
@@ -456,31 +480,77 @@ export class Fighter {
         ),
         weapon === "Fist" ? 1 : 1.6,
       );
-      const step = Math.sin(tick * 0.24) * s * move.length() * 0.45;
+      const swing = walking && i === this.swingFoot;
+      const lift = swing ? Math.sin(Math.PI * phase) : 0;
+      const stride = walking ? (swing ? phase - 0.5 : 0.5 - phase) : 0;
+      const step = solo
+        ? -l.z * stride * 0.8
+        : Math.sin(tick * 0.24) * s * move.length() * 0.45;
       servo(
         thigh,
-        target(kick ? 1.6 : step - input.z * 0.28, input.x * 0.38 + s * 0.09),
+        target(
+          kick ? 1.6 : step + (solo ? lift * 0.65 : -input.z * 0.28),
+          (solo ? l.x * stride * 0.55 : input.x * 0.38) + s * 0.09,
+        ),
         assist + 0.4,
       );
       servo(
         shin,
-        target(kick ? 1.35 : step - 0.14, input.x * 0.18),
+        target(
+          kick ? 1.35 : step - 0.14 - lift * 0.52,
+          solo ? l.x * stride * 0.55 : input.x * 0.18,
+        ),
         assist + 0.4,
       );
       servo(foot, rot, assist);
       if (!this.down && ground && ground.timeOfImpact < 2.2) {
-        foot.applyImpulse(move.clone().multiplyScalar(0.58), true);
-        // Hip reaction from pushing off with this foot.
-        this.pelvis.applyImpulse(
-          move
+        if (walking) {
+          // Brake the stance foot against the floor and lift only the leading knee.
+          const v = vel(foot);
+          const impulse = travel
             .clone()
-            .multiplyScalar(0.86)
-            .addScaledVector(
-              new V(vel(this.pelvis).x, 0, vel(this.pelvis).z),
-              -0.22,
-            ),
-          true,
-        );
+            .multiplyScalar(swing ? 4.6 * lift : 0)
+            .sub(v);
+          impulse.y = swing
+            ? (top.y +
+                0.3 -
+                ground.timeOfImpact +
+                0.08 +
+                0.2 * lift -
+                pos(foot).y) *
+                24 -
+              v.y
+            : -1.65;
+          foot.applyImpulse(
+            impulse.multiplyScalar(0.65).clampLength(0, 3),
+            true,
+          );
+          if (!swing) {
+            const hip = vel(this.pelvis);
+            hip.y = 0;
+            this.pelvis.applyImpulse(
+              travel.clone().multiplyScalar(2.3).sub(hip).clampLength(0, 3),
+              true,
+            );
+          }
+        } else {
+          foot.applyImpulse(
+            (solo ? new V() : move).clone().multiplyScalar(0.58),
+            true,
+          );
+          if (solo) move.set(0, 0, 0);
+          // Hip reaction from pushing off with this foot.
+          this.pelvis.applyImpulse(
+            move
+              .clone()
+              .multiplyScalar(0.86)
+              .addScaledVector(
+                new V(vel(this.pelvis).x, 0, vel(this.pelvis).z),
+                -0.22,
+              ),
+            true,
+          );
+        }
         if (input.jump && tick >= this.jumpAt && this.energy >= 16) {
           this.jumpAt = tick + 48;
           this.energy -= 16;

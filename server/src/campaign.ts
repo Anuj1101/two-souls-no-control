@@ -5,10 +5,7 @@ export function campaign(a: Arena) {
     L = a.rules.level,
     t = a.tick;
   if (a.rules.solo) {
-    const mate = (hero.inputs[1] = blank()),
-      left = hero.inputs[0];
-    mate.z = left.z;
-    mate.x = left.x;
+    const mate = (hero.inputs[1] = blank());
     mate.recover = !!hero.down;
     const range = Math.min(
       ...bots
@@ -27,8 +24,8 @@ export function campaign(a: Arena) {
     const cycle = rage ? 32 : [0, 126, 69, 77, 96, 83, 62, 43, 85, 58, 55][L];
     const phase = (t + (b.team - 1) * 36) % cycle;
     for (const k of [0, 1]) {
-      const i = (b.inputs[k] = blank()),
-        turn = Math.floor((t + (b.team - 1) * 36) / cycle) % 2 === k;
+      const i = (b.inputs[k] = blank());
+      const turn = Math.floor((t + (b.team - 1) * 36) / cycle) % 2 === k;
       i.z = dist > 1.08 ? -(L === 1 ? 0.44 : L === 5 ? 0.6 : 0.85) : 0;
       i.recover = !!b.down;
       if (L === 6) i.x = Math.sin(t * 0.065) * 0.66;

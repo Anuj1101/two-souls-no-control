@@ -70,7 +70,7 @@ This is a local/LAN MVP. Internet play requires hosting the Node process with We
 
 ## Campaign and equipment
 
-Open Play → Campaign. Choose Solo to use the online controls for the blue side while a helper mirrors your steps and attacks with the red hand. Local play uses the two keyboard layouts. Create private room lets two browsers cooperate. The host selects the loadout for both hands before starting. In Duo both teams use the same loadout.
+Open Play → Campaign. Choose Solo to use the online controls for the blue side while WASD automatically alternates left and right footsteps and the helper attacks with the red hand. Local play uses the two keyboard layouts. Create private room lets two browsers cooperate. The host selects the loadout for both hands before starting. In Duo both teams use the same loadout.
 
 | Gear | Stamina per attack | Use |
 |---|---:|---|
