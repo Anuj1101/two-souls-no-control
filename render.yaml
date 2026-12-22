@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: two-souls-server
+    runtime: node
+    buildCommand: npm ci && npm run build:server
+    startCommand: npm run start:server
+    healthCheckPath: /health
+    envVars:
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: NODE_VERSION
+        value: "24"

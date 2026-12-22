@@ -1,0 +1,1 @@
+{"buildCommand":"npm run build:client","outputDirectory":"client/dist","installCommand":"npm ci"}

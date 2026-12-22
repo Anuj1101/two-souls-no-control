@@ -1,0 +1,36 @@
+{
+  "name": "two-souls",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && vite build client",
+    "start": "node --import tsx server/src/index.ts",
+    "dev": "vite client --host",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "build:client": "tsc -p client && vite build client",
+    "build:server": "tsc -p server",
+    "start:server": "node --env-file-if-exists=.env --import tsx server/src/index.ts"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.19.3",
+    "@react-three/fiber": "^9.8.2",
+    "@tailwindcss/vite": "^4.1.13",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.180.0",
+    "express": "^5.3.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
+    "tailwindcss": "^4.1.13",
+    "three": "^0.180.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
+    "zustand": "^5.1.1"
+  }
+}

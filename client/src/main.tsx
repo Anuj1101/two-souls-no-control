@@ -1,0 +1,316 @@
+import React, { useState, useEffect } from "react";
+import { createRoot } from "react-dom/client";
+import { Scene } from "./Scene";
+import { socket, useGame, actions, controls, initial, sound } from "./net";
+import { defaults, modes, limits } from "../../shared/model";
+import "./style.css";
+const role = (i: number) =>
+  "TEAM " + (i < 2 ? "A" : "B") + " / " + (i % 2 ? "RIGHT" : "LEFT");
+const leave = () => {
+  socket.emit("leave");
+  sessionStorage.removeItem("ticket");
+  location.reload();
+};
+function App() {
+  const { room, seat, frame, until, error } = useGame();
+  const [tab, page] = useState(""),
+    [code, enter] = useState(""),
+    [mode, select] = useState(modes[0]),
+    [rules, edit] = useState(defaults);
+  const [keys, bind] = useState<string[][]>(
+    () => JSON.parse(localStorage.keysTS || "null") || initial,
+  );
+  const [now, time] = useState(Date.now());
+  useEffect(() => controls(keys), [keys]);
+  useEffect(() => {
+    const id = setInterval(() => time(Date.now()), 150);
+    return () => clearInterval(id);
+  }, []);
+  const create = (local: boolean) => {
+    sound();
+    socket.emit("create", mode, local, rules);
+  };
+  const ready = () => {
+    sound();
+    socket.emit(room?.local ? "restart" : "ready");
+  };
+  const waiting = room && !room.local && room.seats.some((id) => !id);
+  return (
+    <main onContextMenu={(e) => e.preventDefault()}>
+      {error && <aside>{error}</aside>}
+      {!room ? (
+        <div className="shell">
+          <header>
+            <b>◩ &nbsp; SOUL LAB</b>
+            <span>01 &nbsp; / &nbsp; COMBAT SANDBOX</span>
+          </header>
+          {!tab ? (
+            <section className="home">
+              <div className="poster">
+                <div className="disc" />
+                <Scene play={false} />
+              </div>
+              <article>
+                <small>● &nbsp; CO-OP PHYSICS BRAWLER</small>
+                <h1>
+                  TWO SOULS
+                  <br />
+                  <em>NO CONTROL</em>
+                </h1>
+                <p>Two players. One body. Absolute chaos.</p>
+                <button className="primary" onClick={() => page("Play")}>
+                  Play &nbsp; →
+                </button>
+                <div className="flex gap-2 mt-2">
+                  <button onClick={() => page("Join room")}>Join room</button>
+                  <button onClick={() => page("Controls")}>Controls</button>
+                </div>
+              </article>
+            </section>
+          ) : (
+            <section className="panel">
+              <button
+                className="back"
+                onClick={() => page(tab === "Settings" ? "Play" : "")}
+              >
+                ← Back
+              </button>
+              <h2>{tab}</h2>
+              {tab === "Play" ? (
+                <>
+                  <div className="flex gap-2 flex-wrap">
+                    {modes.map((m) => (
+                      <button
+                        key={m}
+                        className={mode === m ? "selected" : ""}
+                        onClick={() => select(m)}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                  <p>
+                    {mode === modes[0]
+                      ? "Practice together with crates, ramps and targets."
+                      : mode === modes[1]
+                        ? "Four online players. Two bodies. Last team standing."
+                        : "Pair up against a computer-controlled fighter."}
+                  </p>
+                  <button onClick={() => page("Settings")}>
+                    Match settings &nbsp; ⚙
+                  </button>
+                  <button
+                    className="primary mt-4"
+                    onClick={() => create(false)}
+                  >
+                    Create private room
+                  </button>
+                  {mode !== modes[1] && (
+                    <button className="mt-2" onClick={() => create(true)}>
+                      Local play · Shared keyboard
+                    </button>
+                  )}
+                </>
+              ) : tab === "Settings" ? (
+                <>
+                  {Object.entries(limits).map(([k, [min, max]]) => (
+                    <label key={k}>
+                      {(
+                        {
+                          self: "Self-damage",
+                          assist: "Balance assist",
+                          seconds: "Time (s)",
+                          regen: "Stamina / s",
+                        } as Record<string, string>
+                      )[k] || k}
+                      <input
+                        type="range"
+                        min={min}
+                        max={max}
+                        step={max < 5 ? 0.1 : 1}
+                        value={Number(rules[k as keyof typeof rules])}
+                        onChange={(e) =>
+                          edit({ ...rules, [k]: +e.target.value })
+                        }
+                      />
+                      {rules[k as keyof typeof rules]}
+                    </label>
+                  ))}
+                  {(["collision", "environment"] as const).map((k) => (
+                    <label key={k}>
+                      {k === "collision"
+                        ? "Self-collision"
+                        : "Environmental damage"}
+                      <input
+                        type="checkbox"
+                        checked={rules[k]}
+                        onChange={() => edit({ ...rules, [k]: !rules[k] })}
+                      />
+                    </label>
+                  ))}
+                  <div className="flex gap-2 mt-4">
+                    <button
+                      onClick={() =>
+                        edit({
+                          ...rules,
+                          self: 3,
+                          assist: 0.45,
+                          collision: true,
+                        })
+                      }
+                    >
+                      Maximum chaos
+                    </button>
+                    <button onClick={() => edit(defaults)}>Reset</button>
+                  </div>
+                </>
+              ) : tab === "Controls" ? (
+                <>
+                  <p>
+                    Walk together to advance. Move one leg to turn. Aim with the
+                    mouse online. Hold grab near a target and punch to throw.
+                    Hold recovery after a fall.
+                  </p>
+                  <small>Click a key, then press its replacement.</small>
+                  <div className="grid grid-cols-4 gap-1 my-3 items-center text-xs">
+                    <b>Action</b>
+                    <b>Online</b>
+                    <b className="blue">Local L</b>
+                    <b className="red">Local R</b>
+                    {actions.map((a, i) => (
+                      <React.Fragment key={a}>
+                        <b>{a}</b>
+                        {keys.map((row, j) => (
+                          <button
+                            key={j}
+                            onKeyDown={(e) => {
+                              e.preventDefault();
+                              const arr = structuredClone(keys);
+                              arr[j][i] = e.code;
+                              bind(arr);
+                              localStorage.keysTS = JSON.stringify(arr);
+                              e.currentTarget.blur();
+                            }}
+                          >
+                            {row[i]
+                              .replace("Key", "")
+                              .replace("Mouse0", "LMB")
+                              .replace("Mouse2", "RMB")}
+                          </button>
+                        ))}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                  <button
+                    onClick={() => {
+                      bind(initial);
+                      localStorage.removeItem("keysTS");
+                    }}
+                  >
+                    Restore defaults
+                  </button>
+                </>
+              ) : (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    sound();
+                    socket.emit("join", code.trim().toUpperCase());
+                  }}
+                >
+                  <input
+                    placeholder="6-digit room code"
+                    maxLength={6}
+                    value={code}
+                    onChange={(e) => enter(e.target.value)}
+                  />
+                  <button className="primary mt-3">Join room</button>
+                </form>
+              )}
+            </section>
+          )}
+          <footer>
+            <span className="blue">● &nbsp; LEFT SOUL</span>
+            <span>SHARED BODY &nbsp; / &nbsp; SHARED HP</span>
+            <span className="red">RIGHT SOUL &nbsp; ●</span>
+          </footer>
+        </div>
+      ) : !frame ? (
+        <section className="panel">
+          <button className="back" onClick={leave}>
+            ← Leave
+          </button>
+          <small>{room.mode} · Room code</small>
+          <h2>{room.code}</h2>
+          {room.seats.map((id, i) => (
+            <label key={i}>
+              <b className={i % 2 ? "red" : "blue"}>
+                {role(i)} {seat === i ? "· YOU" : ""}
+              </b>
+              {!id ? "Open" : room.ready[i] ? "Ready ✓" : "Joined"}
+            </label>
+          ))}
+          <p>
+            WASD to move · Mouse to aim · LMB punch · RMB grab · F kick · Shift
+            guard · Space jump · R recover
+          </p>
+          <button className="primary" onClick={ready}>
+            {room.ready[seat] ? "Cancel ready" : "Ready"}
+          </button>
+        </section>
+      ) : (
+        <div className="arena">
+          <Scene play />
+          {[0, 1, 2, 3].map((i) => (
+            <strong key={i} id={"hit" + i} />
+          ))}
+          <div className="hud">
+            {frame.stats.map(([hp, en, bal, down], i) => (
+              <div key={i}>
+                <b>
+                  TEAM {i ? "B" : "A"} &nbsp; {down ? "FALLEN" : hp + " HP"}
+                </b>
+                {[hp / room.rules.health, en / 100, bal / 100].map((n, j) => (
+                  <div key={j} className="bar">
+                    <div
+                      style={{
+                        width: n * 100 + "%",
+                        background: ["#d8ff43", "#50baff", "#ffb53e"][j],
+                      }}
+                    />
+                  </div>
+                ))}
+                <small>HP / STAMINA / BALANCE</small>
+              </div>
+            ))}
+          </div>
+          <div className="clock">{Math.ceil(frame.time)}</div>
+          <div className="hint">
+            {room.local
+              ? "L · WASD / F G H     |     R · Arrows / J K L"
+              : role(seat) + "   ·   " + room.code}{" "}
+            &nbsp; <button onClick={leave}>Leave</button>
+          </div>
+          {frame.result ? (
+            <section className="panel overlay">
+              <h2>{frame.result}</h2>
+              <button className="primary" onClick={ready}>
+                {room.ready[seat] ? "Ready · waiting for others" : "Rematch"}
+              </button>
+              <button className="mt-2" onClick={leave}>
+                Main menu
+              </button>
+            </section>
+          ) : waiting || now < until ? (
+            <h2 className="overlay">
+              {waiting
+                ? "Waiting · " + room.code
+                : Math.ceil((until - now) / 1000)}
+            </h2>
+          ) : null}
+        </div>
+      )}
+    </main>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
