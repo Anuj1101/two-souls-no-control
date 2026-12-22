@@ -294,3 +294,15 @@ button:disabled {
 .picker button{padding:8px 2px;font-size:13px}
 .cast button[aria-pressed=true]{border-color:currentColor;box-shadow:inset 0 -3px currentColor;background:#363850}
 @media(max-width:540px){.picker{grid-template-columns:1fr}.preview{height:115px}}
+
+.game-version {
+  position: fixed;
+  left: max(10px, env(safe-area-inset-left));
+  bottom: max(7px, env(safe-area-inset-bottom));
+  z-index: 8;
+  font: 10px/1 monospace;
+  letter-spacing: 0.04em;
+  color: rgb(255 255 255 / 14%);
+  pointer-events: none;
+  user-select: none;
+}
