@@ -57,6 +57,9 @@ export class Arena {
       this.box("rail", [16, 0.85, 0.32], 0, 0.425, d * 8);
       this.box("rail", [0.32, 0.85, 16], d * 8, 0.425, 0);
     }
+    if (mode === "Vs CPU" && rules.environment)
+      for (const x of [-3, 3])
+        this.box("crate", [0.76, 0.76, 0.76], x, 0.42, 0, 2);
     if (mode === "Training") {
       for (let i = 0; i < 4; i++)
         this.box("crate", [0.76, 0.76, 0.76], i - 3, 0.42, -3, 2);
@@ -752,8 +755,6 @@ export class Fighter {
               pos(hand).distanceTo(pos(a)) - pos(hand).distanceTo(pos(b)),
           )[0];
         if (near) {
-          if (this.held[1 - i]?.body2().handle === near.handle)
-            this.combat.addSync(5);
           const offset = pos(hand)
             .sub(pos(near))
             .applyQuaternion(new Q().copy(near.rotation()).invert());
@@ -810,6 +811,12 @@ export class Fighter {
       } else action.grip = 0;
       if (joint && (!input.grab || punch || escape)) {
         const b = joint.body2();
+        if (punch && this.a.shapes[b.userData as number].name === "crate")
+          this.a.throws.set(b.userData as number, {
+            owner: this.team,
+            until: tick + 60,
+            hit: new Set(),
+          });
         world.removeImpulseJoint(joint, true);
         if (escape) action.locked = tick + 35;
         this.held[i] = null;

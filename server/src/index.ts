@@ -7,6 +7,7 @@ import { Server, Socket } from "socket.io";
 import { Match } from "./combat.ts";
 import {
   blank,
+  profiles,
   weapons,
   levels,
   defaults,
@@ -63,13 +64,23 @@ class Table {
   seen: number[] = [];
   lastInput: number[] = [];
   constructor(public data: Room) {}
+  requests = new Map<number, number>();
+  buffered = new Map<number, Input>();
   update() {
+    this.data.swaps = this.data.seats.map((_, i) => this.requests.get(i) ?? -1);
+    this.data.expires = this.data.seats.map((id, i) =>
+      !id && this.tokens[i] ? this.seen[i] + 30000 : 0,
+    );
+
     io.to(this.data.code).emit("room", this.data);
   }
   launch() {
     if (this.game?.stars && this.data.rules.level < levels.length)
       this.data.rules.level++;
     this.game?.close();
+    this.requests.clear();
+    this.buffered.clear();
+    this.data.paused = false;
     this.game = new Match(this.data.mode, this.data.rules);
     this.game.fighters.forEach(
       (f) => (f.combat.picks = pair(this.data, f.team)),
@@ -90,16 +101,22 @@ io.on("connection", (s: Socket) => {
   let t: Table | undefined,
     seat = -1;
   const fail = (msg: string) => s.emit("problem", msg);
-  function sit(table: Table, n: number) {
+  function sit(table: Table, n: number, broadcast = true) {
     t = table;
+    s.data.sit = sit;
+    table.requests.clear();
     seat = n;
     const d = t.data;
     d.seats[n] = s.id;
     t.seen[n] = Date.now();
+    t.lastInput[n] = 0;
+    t.buffered.delete(n);
+    if (t.game) t.game.fighters[n >> 1].inputs[n % 2] = blank();
+
     t.tokens[n] = randomBytes(20).toString("hex");
     s.join(d.code);
     s.emit("seat", n, t.tokens[n], d.code);
-    t.update();
+    if (broadcast) t.update();
     if (t.game)
       s.emit(
         "scene",
@@ -108,7 +125,19 @@ io.on("connection", (s: Socket) => {
         t.game.frame(),
       );
   }
-  s.on("create", (mode, local, rules) => {
+  s.on("create", (mode, local, rules, queue = false) => {
+    if (queue === true && !t) {
+      for (const table of rooms.values()) {
+        if (!table.data.queue || table.game) continue;
+        const free = table.data.seats.findIndex(
+          (id, i) => !id && !table.tokens[i],
+        );
+        if (free >= 0) return sit(table, free);
+      }
+      mode = "Duo vs Duo";
+      local = false;
+      rules = {};
+    }
     if (t || !modes.includes(mode) || (local && mode === modes[1]))
       return fail("Invalid mode");
     let code: string;
@@ -135,6 +164,7 @@ io.on("connection", (s: Socket) => {
     }
     if (mode === "Vs CPU") {
       if (local !== true) return fail("Choose a solo fight");
+      if (profiles.includes(rules?.profile)) config.profile = rules.profile;
       config.solo = true;
       config.difficulty = Number.isInteger(rules?.difficulty)
         ? clamp(rules.difficulty, 0, 2)
@@ -146,6 +176,7 @@ io.on("connection", (s: Socket) => {
       mode,
       local: local === true,
       host: 0,
+      queue: queue === true,
       rules: config,
       picks: Array.from({ length: count }, (_, i) =>
         (i === 0 || local === true) && validPick(rules?.picks?.[i])
@@ -171,6 +202,68 @@ io.on("connection", (s: Socket) => {
     if (free < 0) return fail("Room full");
     sit(table, free);
   });
+  let lastPing = 0;
+  s.on("latency", (cb) => {
+    if (typeof cb === "function") cb();
+  });
+  s.on("signal", (id) => {
+    if (
+      !t?.game ||
+      t.game.result ||
+      t.data.local ||
+      ![0, 1, 2, 3].includes(id) ||
+      Date.now() - lastPing < 800
+    )
+      return;
+    lastPing = Date.now();
+    const mate = t.data.seats[seat ^ 1];
+    if (mate) io.to(mate).emit("signal", id);
+  });
+  s.on("pause", () => {
+    if (!t?.game || !t.data.local || t.game.result || Date.now() < t.start)
+      return;
+    t.data.paused = !t.data.paused;
+    t.buffered.clear();
+    t.game.fighters[0].inputs = [blank(), blank()];
+    t.game.rightPunch = false;
+    t.update();
+  });
+  s.on("moveSeat", (n) => {
+    if (
+      !t ||
+      t.game ||
+      t.data.local ||
+      !Number.isInteger(n) ||
+      n < 0 ||
+      n >= t.data.seats.length ||
+      seat === n
+    )
+      return;
+    const occupant = io.sockets.sockets.get(t.data.seats[n]);
+    if (occupant) {
+      if (t.requests.get(n) !== seat) {
+        if (t.requests.get(seat) === n) t.requests.delete(seat);
+        else t.requests.set(seat, n);
+        t.update();
+        return;
+      }
+      const table = t,
+        old = seat,
+        d = t.data;
+      [d.picks[n], d.picks[old]] = [d.picks[old], d.picks[n]];
+      d.ready.fill(false);
+      occupant.data.sit(table, old, false);
+      sit(table, n);
+      return;
+    }
+    if (t.tokens[n]) return;
+    const d = t.data;
+    d.seats[seat] = "";
+    t.tokens[seat] = "";
+    d.ready[seat] = false;
+    [d.picks[n], d.picks[seat]] = [d.picks[seat], d.picks[n]];
+    sit(t, n);
+  });
   s.on("pick", (id) => {
     if (
       !t ||
@@ -188,7 +281,9 @@ io.on("connection", (s: Socket) => {
     if (!t || t.data.local || (t.game && !t.game.result)) return;
     const d = t.data;
     d.ready[seat] = !d.ready[seat];
-    if (d.ready.every(Boolean) && d.seats.every(Boolean)) {
+    if (
+      d.ready.every((ready, i) => ready || (!d.seats[i] && !!t?.game?.result))
+    ) {
       d.ready.fill(false);
       t.launch();
     }
@@ -198,9 +293,22 @@ io.on("connection", (s: Socket) => {
     if (t?.data.local && t.game?.result) t.launch();
   });
   s.on("input", (raw, other) => {
-    if (!t?.game || t.game.result) return;
+    if (!t?.game || t.game.result || t.data.paused) return;
     const f = t.game.fighters[Math.floor(seat / 2)];
-    f.inputs[seat % 2] = clean(raw);
+    const cmd = clean(raw);
+    if (!t.data.local) {
+      const pending = t.buffered.get(seat);
+      for (const key of [
+        "finish",
+        "kick",
+        "punch",
+        "swap",
+        "jump",
+        "recover",
+      ] as const)
+        cmd[key] ||= !!pending?.[key];
+      t.buffered.set(seat, cmd);
+    } else f.inputs[seat % 2] = cmd;
     if (t.data.local) f.inputs[1] = clean(other);
     if (t.data.rules.solo) t.game.rightPunch = other?.punch === true;
     t.lastInput[seat] = Date.now();
@@ -213,6 +321,8 @@ io.on("connection", (s: Socket) => {
   });
   s.on("disconnect", () => {
     if (t) {
+      t.requests.clear();
+      t.buffered.delete(seat);
       t.data.seats[seat] = "";
       t.data.ready[seat] = false;
       t.seen[seat] = Date.now();
@@ -237,7 +347,7 @@ setInterval(() => {
           t.tokens[i] = "";
           t.update();
         }
-        if (g && now - t.lastInput[i] > 400) {
+        if (g && (!d.local || i === 0) && now - t.lastInput[i] > 400) {
           g.fighters[i >> 1].inputs[i % 2] = blank();
           if (d.local) g.fighters[0].inputs[1] = blank();
           if (d.rules.solo) g.rightPunch = false;
@@ -248,13 +358,40 @@ setInterval(() => {
         rooms.delete(code);
         continue;
       }
-      if (
-        !g ||
-        t.sent ||
-        now < t.start ||
-        !(d.local ? d.seats[0] : d.seats.every(Boolean))
-      )
+      if (!g || t.sent || now < t.start || d.paused || !d.seats.some(Boolean))
         continue;
+      if (!d.local)
+        d.seats.forEach((id, i) => {
+          const f = g.fighters[i >> 1],
+            side = i % 2;
+          if (id) {
+            const cmd = t.buffered.get(i);
+            if (cmd && now - t.lastInput[i] <= 400) f.inputs[side] = cmd;
+          } else {
+            const mate = f.inputs[1 - side],
+              cmd = blank(),
+              opponent = g.fighters[(i >> 1) ^ 1];
+            cmd.x = mate.x;
+            cmd.z = mate.z;
+            cmd.recover = !!f.down;
+            if (opponent) {
+              const p = f.chest.translation(),
+                q = opponent.chest.translation();
+              const near = Math.hypot(p.x - q.x, p.z - q.z) < 1.6;
+              if (!d.seats[i ^ 1]) {
+                f.yaw = Math.atan2(p.x - q.x, p.z - q.z);
+                cmd.z = near ? 0 : -0.55;
+              }
+              cmd.punch = near && (g.tick + side * 28) % 70 < 10;
+              cmd.guard =
+                near &&
+                !cmd.punch &&
+                opponent.combat.sides.some((s) => s.impact > g.tick);
+            }
+            f.inputs[side] = cmd;
+          }
+        });
+      t.buffered.clear();
       g.step();
       if (g.result || g.tick % stride === 0) {
         const channel = io.to(code);

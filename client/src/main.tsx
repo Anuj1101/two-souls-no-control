@@ -3,7 +3,9 @@ import { Picker } from "./Picker";
 import { pair, roster, validPick } from "../../shared/roster";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { Scene } from "./Scene";
+import { Scene } from "./Lazy";
+import { Pad, Lesson } from "./Pad";
+import { gear, profiles } from "../../shared/model";
 import { socket, useGame, actions, controls, initial, sound } from "./net";
 import {
   defaults,
@@ -66,7 +68,24 @@ function App() {
     sound();
     socket.emit(room?.local ? "restart" : "ready");
   };
-  const waiting = room && !room.local && room.seats.some((id) => !id);
+  const absent =
+    room && !room.local
+      ? room.seats
+          .map((id, i) =>
+            id
+              ? ""
+              : role(i) +
+                " · AI " +
+                ((room.expires?.[i] ?? 0) > now
+                  ? " · reconnect " +
+                    Math.ceil((room.expires![i] - now) / 1000) +
+                    "s"
+                  : " · open"),
+          )
+          .filter(Boolean)
+          .join(" / ")
+      : "";
+  const active = frame?.combat?.[seat >> 1];
   return (
     <main onContextMenu={(e) => e.preventDefault()}>
       {error && <aside>{error}</aside>}
@@ -94,6 +113,14 @@ function App() {
                   Play &nbsp; →
                 </button>
                 <div className="flex gap-2 mt-2">
+                  <button
+                    onClick={() => {
+                      sound();
+                      socket.emit("create", "Duo vs Duo", false, {}, true);
+                    }}
+                  >
+                    Quick match
+                  </button>
                   <button onClick={() => page("Join room")}>Join room</button>
                   <button onClick={() => page("Controls")}>Controls</button>
                 </div>
@@ -143,6 +170,21 @@ function App() {
                       ))}
                     </div>
                   )}
+                  {mode === "Vs CPU" && (
+                    <label>
+                      CPU style
+                      <select
+                        value={rules.profile}
+                        onChange={(e) =>
+                          edit({ ...rules, profile: e.target.value })
+                        }
+                      >
+                        {profiles.map((p) => (
+                          <option key={p}>{p}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {mode !== modes[1] && <Picker ids={picks} change={pick} />}
                   {mode === "Campaign" && (
                     <>
@@ -188,6 +230,27 @@ function App() {
                       </label>
                     ))}
                   </div>
+                  <details>
+                    <summary>Compare weapons</summary>
+                    {weapons.map((w, i) => (
+                      <div key={w}>
+                        <b>{w}</b> · ×{gear[w].power} damage ·{" "}
+                        {["Short", "Long", "Medium", "Short", "Medium"][i]}{" "}
+                        range · {gear[w].cost} stamina ·{" "}
+                        {gear[w].delay + 6 - (w === "Hammer" ? 14 : 8) - 12}{" "}
+                        recovery ticks (base) ·{" "}
+                        {
+                          [
+                            "Combos",
+                            "Slash",
+                            "Break guard",
+                            "Bash",
+                            "Both hands",
+                          ][i]
+                        }
+                      </div>
+                    ))}
+                  </details>
                   <div className="text-sm mb-3">
                     Punch to strike · Sword for reach · Hammer for power · Guard
                     with shield · Grab with fist · Ram occupies both hands,
@@ -223,11 +286,23 @@ function App() {
                   {mode !== modes[1] && mode !== "Vs CPU" && (
                     <button className="mt-2" onClick={() => create(true)}>
                       Local play · Shared keyboard
+                      {mode === "Training" ? " · Guided practice" : ""}
                     </button>
                   )}
                 </>
               ) : tab === "Settings" ? (
                 <>
+                  <label>
+                    Graphics
+                    <select
+                      defaultValue={localStorage.quality || "Auto"}
+                      onChange={(e) => (localStorage.quality = e.target.value)}
+                    >
+                      {["Auto", "Low", "Medium", "High"].map((v) => (
+                        <option key={v}>{v}</option>
+                      ))}
+                    </select>
+                  </label>
                   {Object.entries(limits).map(([k, [min, max]]) => (
                     <label key={k}>
                       {(
@@ -297,7 +372,9 @@ function App() {
                     Drop or pick up nearby gear with X. Add punch to throw it.
                     Solo right hand uses N and period. Escape a grab with grab +
                     recovery. Match your partner’s timing to build sync. At 80
-                    sync, attack together for a finisher.
+                    sync, both press Finish within 183 ms (V in solo, V and / on
+                    a shared keyboard). Guard early to cancel a light attack.
+                    Escape pauses local play.
                   </p>
                   <small>Click a key, then press its replacement.</small>
                   <div className="grid grid-cols-4 gap-1 my-3 items-center text-xs">
@@ -368,7 +445,10 @@ function App() {
           <button className="back" onClick={leave}>
             ← Leave
           </button>
-          <small>{room.mode} · Room code</small>
+          <small>
+            {room.queue ? "Public queue · " : ""}
+            {room.mode} · Room code
+          </small>
           <h2>{room.code}</h2>
           <p>
             {room.mode === "Campaign" && levels[room.rules.level - 1] + " · "}
@@ -386,7 +466,31 @@ function App() {
                 {role(i)} {id && roster[room.picks?.[i] ?? i].name}{" "}
                 {seat === i ? "· YOU" : ""}
               </b>
-              {!id ? "Open" : room.ready[i] ? "Ready ✓" : "Joined"}
+              {!id ? (
+                (room.expires?.[i] ?? 0) > now ? (
+                  "Reserved · " +
+                  Math.ceil((room.expires![i] - now) / 1000) +
+                  "s"
+                ) : (
+                  <button onClick={() => socket.emit("moveSeat", i)}>
+                    Take seat
+                  </button>
+                )
+              ) : i !== seat ? (
+                <button onClick={() => socket.emit("moveSeat", i)}>
+                  {room.swaps?.[i] === seat
+                    ? "Accept swap"
+                    : room.swaps?.[seat] === i
+                      ? "Cancel swap"
+                      : room.ready[i]
+                        ? "Ready · Swap"
+                        : "Swap"}
+                </button>
+              ) : room.ready[i] ? (
+                "Ready ✓"
+              ) : (
+                "Joined"
+              )}
             </label>
           ))}
           <p>
@@ -441,20 +545,53 @@ function App() {
             ))}
           </div>
           <div className="clock">{Math.ceil(frame.time)}</div>
-          {!frame.result && !waiting && now >= until && (
+          {!frame.result && !room.paused && now >= until && (
             <Punches room={room} seat={seat} />
           )}
+          {absent && <div className="absent">{absent}</div>}
+          {!frame.result && !room.paused && now >= until && active && (
+            <>
+              <Pad c={active} room={room} seat={seat} />
+              {room.local && room.mode === "Training" && (
+                <Lesson frame={frame} c={active} />
+              )}
+            </>
+          )}
           <div className="hint">
-            {room.rules.solo
-              ? "WASD · Move   J / K · Hit"
-              : room.local
-                ? "L · WASD / F G H     |     R · Arrows / J K L"
-                : role(seat) + "   ·   " + room.code}{" "}
-            &nbsp; <button onClick={leave}>Leave</button>
+            <span>
+              {room.rules.solo
+                ? [
+                    "WASD move · J / K strike · F kick",
+                    "C / N charge · Shift early cancel",
+                    "Double-tap dodge · R rise · Shift guard",
+                    "X / . gear · V finish at 80%",
+                  ][Math.floor(now / 5000) % 4]
+                : room.local
+                  ? "L · WASD / F G H     |     R · Arrows / J K L"
+                  : role(seat) + "   ·   " + room.code}{" "}
+            </span>
+            {room.local && !frame.result && (
+              <button onClick={() => socket.emit("pause")}>
+                {room.paused ? "Resume" : "Pause"}
+              </button>
+            )}{" "}
+            <button onClick={leave}>Leave</button>
           </div>
           {frame.result ? (
             <section className="panel overlay">
               <h2>{frame.result}</h2>
+              {frame.combat?.map(
+                ({ summary: s }, i) =>
+                  s && (
+                    <p key={i}>
+                      Team {String.fromCharCode(65 + i)} ·{" "}
+                      {Math.round((100 * s.hits) / Math.max(1, s.attempts))}%
+                      accuracy ({s.hits}/{s.attempts}) · {s.dealt} damage ·{" "}
+                      {s.self} self · {s.blocks} blocks · {s.parries} parries ·
+                      Best combo {s.best}
+                    </p>
+                  ),
+              )}
               {!!frame.stars && (
                 <p>
                   {"★".repeat(frame.stars)}
@@ -474,16 +611,14 @@ function App() {
                 Main menu
               </button>
             </section>
-          ) : waiting || now < until ? (
+          ) : room.paused || now < until ? (
             <h2 className="overlay">
-              {waiting
-                ? "Waiting · " + room.code
-                : Math.ceil((until - now) / 1000)}
+              {room.paused ? "Paused" : Math.ceil((until - now) / 1000)}
             </h2>
           ) : null}
         </div>
       )}
-      <span className="game-version">v0.9.0</span>
+      <span className="game-version">v1.0.0</span>
     </main>
   );
 }
@@ -511,7 +646,29 @@ function CombatPanel({
       </div>
       {c.intent.map((v, i) => (
         <div key={i} className={i ? "red" : "blue"}>
-          {i ? "R" : "L"} {Math.ceil(c.reserve[i])} · {c.weapons[i]} · {v}
+          <span
+            className="charge"
+            style={{
+              background:
+                "conic-gradient(#dcff41 " +
+                (c.charge?.[i] || 0) +
+                "%,#424766 0)",
+            }}
+          >
+            <b>{c.charge?.[i] ? c.charge[i] + "%" : i ? "R" : "L"}</b>
+          </span>{" "}
+          {c.votes?.[i]
+            ? "◆"
+            : v === "charging"
+              ? "⚡"
+              : v === "guard"
+                ? "🛡"
+                : /grip|grab/.test(v)
+                  ? "✊"
+                  : /rise|roll|team recovery|defensive/.test(v)
+                    ? "↻"
+                    : ""}{" "}
+          {Math.ceil(c.reserve[i])} · {c.weapons[i]} · {v}
         </div>
       ))}
     </div>

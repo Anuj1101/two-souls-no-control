@@ -1,4 +1,5 @@
 export const defaults = {
+  profile: "Balanced",
   level: 1,
   difficulty: 1,
   solo: false,
@@ -24,6 +25,7 @@ export const limits = {
 };
 export const modes = ["Training", "Duo vs Duo", "Boss", "Campaign", "Vs CPU"];
 export const blank = () => ({
+  finish: false,
   heavy: false,
   swap: false,
   x: 0,
@@ -56,6 +58,20 @@ export type Hit = {
 };
 export type Frame = {
   combat?: {
+    summary: {
+      attempts: number;
+      hits: number;
+      dealt: number;
+      self: number;
+      blocks: number;
+      parries: number;
+      best: number;
+    };
+    charge: number[];
+    dodge: number;
+    recover: number;
+    balanceHint: string;
+    votes: boolean[];
     shared: number;
     reserve: number[];
     sync: number;
@@ -74,6 +90,10 @@ export type Frame = {
   result: string;
 };
 export type Room = {
+  swaps?: number[];
+  paused?: boolean;
+  queue?: boolean;
+  expires?: number[];
   picks: number[];
   code: string;
   mode: string;
@@ -104,3 +124,13 @@ export const gear = {
   Hammer: { cost: 19, delay: 46, power: 2 },
   Shield: { cost: 8, delay: 32, power: 0.65 },
 };
+
+export const profiles = ["Balanced", "Aggressive", "Defensive", "Tactical"];
+export const styles = [
+  { power: 1, speed: 3, guard: 1.18 }, // Volt
+  { power: 0.92, speed: 2, guard: 1 }, // Lynx
+  { power: 0.94, speed: 0, guard: 0.68 }, // Atlas
+  { power: 1.13, speed: -3, guard: 1 }, // Brim
+  { power: 0.96, speed: 0, guard: 1 }, // Orbit
+  { power: 0.97, speed: 0, guard: 1.04 }, // Frost
+];

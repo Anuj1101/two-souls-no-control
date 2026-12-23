@@ -105,9 +105,10 @@ export function impact(
   const zone = bodyZone(v.name, origin.y - target.y);
   const defense = f.combat,
     attacker = actor?.combat;
-  const block = intentional
-    ? blockSide(f, origin, target, armor === "Shield" ? j : -1)
-    : -1;
+  const block =
+    intentional || (thrown && !self)
+      ? blockSide(f, origin, target, armor === "Shield" ? j : -1)
+      : -1;
   const power = weapon ? gear[weapon].power : 1;
   const severity = Math.min(
     18,
@@ -118,6 +119,12 @@ export function impact(
       ? tune.base + severity * 0.55
       : severity * (self ? 0.67 : 0.58)) * power;
   let effect = "";
+  if (thrown && block >= 0 && defense.spend(block, tune.guardHit)) {
+    defense.summary.blocks++;
+    effect = "BLOCK";
+    damage *= f.loadout[block] === "Shield" ? 0.08 : 0.3;
+    thrown.hit.add(v.team);
+  }
   if (intentional) {
     state.seen.add(v.team);
     const heavy = state.heavy || weapon === "Hammer" || state.finish;
@@ -129,7 +136,8 @@ export function impact(
       if (perfect && paid) {
         attacker.stagger(t, 15);
         state.end = t + 22;
-        defense.addSync(10);
+        defense.summary.parries++;
+        if (defense.sides[1 - block].guard) defense.addSync(3);
         if (weapon) actor.drop(i, false);
         a.hits.push({
           p: target.toArray(),
@@ -148,11 +156,34 @@ export function impact(
         damage *= 0.78;
       } else {
         damage *= f.loadout[block] === "Shield" ? 0.12 : 0.3;
+        defense.summary.blocks++;
         effect = "BLOCK";
       }
     }
-    const bonus =
-      state.repeated && attacker.lastSide === i ? 0.8 : attacker.confirm(i, t);
+    let bonus = 1;
+    if (effect !== "BLOCK") {
+      const first = !state.hit;
+      if (first) {
+        state.hit = true;
+        attacker.summary.hits++;
+        if (state.finish) attacker.pendingRefund = 0;
+        const same =
+          attacker.previous === state.name && t - attacker.lastHit <= 75;
+        attacker.streak = same ? attacker.streak + 1 : 0;
+        const varied = !same && attacker.combo > 0;
+        const chain = attacker.confirm(i, t);
+        bonus =
+          (same
+            ? Math.max(0.48, 1 - 0.18 * attacker.streak)
+            : varied
+              ? 1.1
+              : 1) * chain;
+        attacker.previous = state.name;
+        if (state.coordinated && attacker.sides[1 - i].hit)
+          attacker.addSync(same ? 3 : 8);
+        else if (attacker.sides[1 - i].guard) attacker.addSync(same ? 1 : 4);
+      }
+    }
     damage *=
       bonus *
       attacker.style(i).power *
@@ -161,7 +192,7 @@ export function impact(
       damage *= 1.65;
       effect = "FINISH";
     } else if (state.coordinated) {
-      damage *= 1.16;
+      damage *= attacker.sync >= 75 ? 1.22 : 1.16;
       effect = effect || "SYNC";
     } else if (attacker.sides[1 - i].guard) {
       damage *= 1.08;
@@ -191,18 +222,28 @@ export function impact(
   if (defense.sides.some((s) => s.charging)) damage *= 1.3;
   if (defense.recoverUntil > t && defense.recovery === "defensive")
     damage *= 0.62;
+  const owner = thrown?.owner ?? s.team;
+  const cpu = a.mode === "Vs CPU" && owner === 1 && !self;
+  const scale = cpu
+    ? [0.45, 0.56, 0.65][a.rules.difficulty] * (t < 300 ? 0.65 : 1)
+    : a.mode === "Vs CPU" || a.mode === "Duo vs Duo"
+      ? 0.78
+      : 1;
+  const soften = (x: number) => (x <= 18 ? x : 18 + Math.sqrt(x - 18) * 2.6);
   const amount = Math.round(
     Math.min(
-      58,
-      damage *
-        {
-          head: 1.55,
-          chest: 1,
-          stomach: 1.09,
-          arms: 0.75,
-          legs: 0.88,
-          feet: 0.63,
-        }[zone],
+      45,
+      soften(
+        damage *
+          {
+            head: 1.55,
+            chest: 1,
+            stomach: 1.09,
+            arms: 0.75,
+            legs: 0.88,
+            feet: 0.63,
+          }[zone],
+      ) * scale,
     ) * (self ? a.rules.self : 1),
   );
   if (amount <= 0) return;
@@ -214,6 +255,10 @@ export function impact(
     defense.sides[j].locked = Math.max(defense.sides[j].locked, t + 5);
   if (zone === "feet") defense.nextDodge = Math.max(defense.nextDodge, t + 20);
   if (self) defense.addSync(-5);
+  if (self) defense.summary.self += Math.min(amount, f.hp);
+  else if (owner >= 0)
+    a.fighters[owner].combat.summary.dealt += Math.min(amount, f.hp);
+  if (amount >= 10) defense.impactUntil = t + 65;
   f.hp = Math.max(0, f.hp - amount);
   f.balance = Math.max(
     0,

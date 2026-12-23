@@ -419,3 +419,195 @@ button:disabled {
     display: none;
   }
 }
+details {
+  font-size: 12px;
+  line-height: 1.7;
+  margin: 8px 0;
+  color: #c7d2ee;
+}
+summary {
+  color: #dcff41;
+  cursor: pointer;
+}
+.charge {
+  display: inline-grid;
+  padding: 2px;
+  border-radius: 50%;
+  margin: 1px 0;
+}
+.charge b {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  font-size: 9px;
+  border-radius: 50%;
+  background: #10162c;
+}
+.timers,
+.lesson,
+.absent {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #0a1023ed;
+  font: 600 12px monospace;
+  padding: 7px 10px;
+  border-radius: 8px;
+  text-align: center;
+  z-index: 3;
+}
+.timers {
+  bottom: 15%;
+  color: #d1e0ff;
+}
+.timers b,
+.lesson {
+  color: #dcff41;
+}
+.timers button,
+.hint button {
+  padding: 6px 9px;
+  width: auto;
+  font-size: 11px;
+  margin: 2px;
+}
+.absent,
+.lesson {
+  top: 15%;
+  max-width: 36%;
+  color: #fafd9a;
+}
+.pad,
+.stick {
+  display: none;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .arena {
+    touch-action: none;
+    user-select: none;
+  }
+  .stick,
+  .pad {
+    position: fixed;
+    bottom: 60px;
+    z-index: 5;
+    touch-action: none;
+    display: grid;
+  }
+  .stick {
+    left: 3vw;
+    width: min(30vw, 114px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 1px solid #a5b7dd;
+    background: #10173199;
+    place-items: center;
+  }
+  .stick span {
+    width: 36%;
+    aspect-ratio: 1;
+    background: #b5c7ee;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  .pad {
+    right: 2vw;
+    grid-template-columns: repeat(3, min(17vw, 68px));
+    gap: 3px;
+  }
+  .pad button {
+    touch-action: none;
+    font-size: 11px;
+    padding: 0;
+    height: 40px;
+    border: 1px solid #697ba9;
+    background: #141c36ec;
+  }
+  .pad button:active {
+    background: #708959;
+  }
+  .punches button {
+    bottom: 194px;
+    padding: 9px;
+    font-size: 10px;
+  }
+  .hint {
+    bottom: 5px;
+    padding: 0;
+  }
+  .hint span,
+  .punches small {
+    display: none;
+  }
+  .timers {
+    bottom: 244px;
+    width: max-content;
+    max-width: 96%;
+    font-size: 10px;
+    padding: 3px;
+  }
+  .lesson,
+  .absent {
+    top: 28%;
+    max-width: 94%;
+    width: max-content;
+    font-size: 10px;
+  }
+  .hud > div {
+    padding: 5px;
+  }
+  .fight-status {
+    font-size: 9px;
+  }
+  .charge b {
+    width: 21px;
+    height: 21px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .pad,
+  .stick {
+    bottom: 8px;
+  }
+  .punches button {
+    bottom: 137px;
+  }
+  .timers {
+    bottom: 48px;
+    max-width: 38%;
+  }
+  .lesson,
+  .absent {
+    top: 19%;
+    max-width: 33%;
+  }
+  .hud > div {
+    padding: 4px;
+  }
+  .charge b {
+    width: 17px;
+    height: 17px;
+    font-size: 8px;
+  }
+}
+.finishers {
+  position: fixed;
+  top: 19%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  z-index: 4;
+}
+.finishers button {
+  background: #d8ff43;
+  color: #13182c;
+  font-size: 12px;
+  padding: 9px;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  .finishers {
+    display: none;
+  }
+}

@@ -325,14 +325,27 @@ export function Scene({
   play: boolean;
   ids?: number[];
 }) {
+  const quality = localStorage.quality;
   return (
-    <Canvas shadows dpr={[1, 1.5]} camera={{ position: [0, 0.35, 5], fov: 44 }}>
+    <Canvas
+      shadows={quality !== "Low"}
+      dpr={
+        quality === "Low"
+          ? 0.75
+          : quality === "Medium"
+            ? 1
+            : quality === "High"
+              ? [1, 2]
+              : [1, 1.5]
+      }
+      camera={{ position: [0, 0.35, 5], fov: 44 }}
+    >
       <hemisphereLight intensity={1.8} groundColor="#909bbf" />
       <directionalLight
         castShadow
         position={[4, 9, 5]}
         intensity={2.2}
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={quality === "Medium" ? [512, 512] : [1024, 1024]}
         shadow-camera-left={-10}
         shadow-camera-right={10}
         shadow-camera-top={10}

@@ -44,7 +44,7 @@ test("ATK-03/05 two arms score once each per active instance", () => {
   assert.equal(phase(s, 0), "wind-up");
   hit();
   assert.equal(b.hp, 300);
-  times(3);
+  times(8);
   assert.equal(phase(s, m.tick), "active");
   hit();
   const hp = b.hp;
@@ -57,7 +57,7 @@ test("ATK-03/05 two arms score once each per active instance", () => {
   const prev = b.hp;
   hit();
   assert.equal(b.hp, prev);
-  times(14);
+  times(20);
   hit();
   assert.ok(b.hp < prev);
   assert.equal(s.id, 2);
@@ -107,18 +107,18 @@ test("ATK-04 charged release, extra cost and vulnerability", () => {
   times(25);
   assert.equal(phase(a.combat.sides[0], m.tick), "charge");
   a.inputs[0].heavy = false;
-  times(9);
+  times(15);
   assert.ok(a.energy < 85);
   assert.ok(a.combat.sides[0].strength > 0.5);
   hit();
-  assert.ok(b.hp < 275);
+  assert.ok(b.hp < 284);
   m.close();
 });
 test("DEF-01/02/03 timed guard, shield contact, front and rear coverage", () => {
   const { m, a, b, times, hit } = game("Sword", "Shield");
   b.inputs[1].guard = true;
   a.inputs[0].punch = true;
-  times(4);
+  times(8);
   const p = pos(b.chest);
   assert.equal(
     blockSide(b, p.clone().add(new V(-0.4, 0, 1)), pos(b.hands[1]), -1),
@@ -143,7 +143,7 @@ test("DEF-05 hammer breaks late guard and DMG-03 limits stun", () => {
   b.inputs[1].guard = true;
   times(14);
   a.inputs[0].punch = true;
-  times(9);
+  times(15);
   hit(0, "Hammer", b.hands[1], "Shield");
   assert.equal(m.hits.at(-1)?.effect, "BREAK");
   assert.equal(b.combat.sides[1].guard, false);
@@ -213,7 +213,7 @@ test("DEF-04 double tap costs stamina and cannot chain instantly", () => {
 test("SYN-01/02/03/04 shared finisher, intentions and styles", () => {
   const { m, a, times } = game();
   a.combat.sync = 95;
-  a.inputs.forEach((c) => (c.punch = true));
+  a.inputs.forEach((c) => (c.finish = true));
   times(1);
   assert.ok(a.combat.sides.every((v) => v.finish));
   assert.equal(a.combat.sync, 15);
@@ -256,7 +256,7 @@ test("DMG-01/02/04/05 zones, intentional and ambient damage", () => {
   assert.equal(m.hits.at(-1)?.kind, "accident");
   const damage = m.hits.at(-1)!.amount;
   a.inputs[0].punch = true;
-  times(4);
+  times(8);
   hit();
   assert.equal(m.hits.at(-1)?.kind, "attack");
   assert.ok(m.hits.at(-1)!.amount > damage);
@@ -332,7 +332,7 @@ test("SYN-02 coordinated flying kicks and protected strikes", () => {
   const g = game();
   g.a.inputs[0].guard = true;
   g.a.inputs[1].punch = true;
-  g.times(4);
+  g.times(8);
   g.hit(1);
   assert.equal(g.m.hits.at(-1)?.effect, "COVER");
   g.m.close();
@@ -343,7 +343,7 @@ test("SYN-04 style tradeoffs affect stamina, timing and damage", () => {
     a.combat.picks = [id, id];
     a.inputs[0].punch = true;
     a.inputs[1].guard = true;
-    times(4);
+    times(8);
     hit();
     const result = {
       hp: b.hp,
@@ -369,5 +369,101 @@ test("Thrown sword hits once even with arena hazards off", () => {
   assert.equal(m.hits.length, 1);
   assert.equal(m.hits[0].kind, "attack");
   assert.ok(b.hp < 300);
+  m.close();
+});
+test("No empty sync, automatic finish or held-input stamina deadlock", () => {
+  const { a, m, times } = game();
+  a.inputs.forEach((i) => (i.punch = true));
+  times(480);
+  assert.equal(a.combat.sync, 0);
+  assert.ok(a.combat.summary.attempts > 10);
+  assert.equal(a.combat.summary.hits, 0);
+  m.close();
+  const g = game();
+  g.a.combat.shared = 0;
+  g.a.combat.reserve = [0, 20];
+  g.a.inputs[0].punch = true;
+  g.times(60);
+  assert.ok(g.a.combat.summary.attempts > 0);
+  g.m.close();
+});
+test("Both fresh finisher votes within 183ms authorize one strike and a miss refunds half", () => {
+  const { m, a, times } = game();
+  a.combat.sync = 80;
+  a.inputs[0].finish = true;
+  times(11);
+  assert.equal(a.combat.sync, 80);
+  a.inputs[1].finish = true;
+  times(1);
+  assert.ok(a.combat.sides.every((s) => s.finish));
+  assert.equal(a.combat.sync, 0);
+  times(25);
+  assert.equal(a.combat.sync, 40);
+  times(80);
+  assert.equal(a.combat.summary.attempts, 2);
+  m.close();
+});
+test("Exhaustion at equality and split reserves, lower walking regen", () => {
+  for (const n of [5, 7]) {
+    const { m, a, times } = game();
+    a.combat.shared = 0;
+    a.combat.reserve = [n, n];
+    times(1);
+    assert.ok(a.combat.exhausted);
+    m.close();
+  }
+  const measure = (z: number) => {
+    const { m, a, times } = game();
+    a.combat.shared = 10;
+    a.inputs[0].z = z;
+    times(10);
+    const v = a.energy;
+    m.close();
+    return v;
+  };
+  assert.ok(measure(0) > measure(-1));
+});
+test("Guard cancels early at a cost, completed whiff breaks the chain", () => {
+  const { m, a, times } = game();
+  a.inputs[0].punch = true;
+  times(1);
+  const old = a.energy;
+  a.inputs[0].guard = true;
+  times(1);
+  assert.ok(a.energy <= old - tune.cancelCost && a.combat.sides[0].guard);
+  a.combat.confirm(0, m.tick);
+  a.inputs[1].punch = true;
+  times(22);
+  assert.equal(a.combat.combo, 0);
+  m.close();
+});
+test("Shield intercepts a thrown weapon and records one block", () => {
+  const { m, a, b } = game("Sword", "Shield");
+  a.drop(0, true);
+  b.inputs[1].guard = true;
+  m.step();
+  const id = m.loot.find((v) => v.isEnabled())!.userData as number;
+  m.bodies[id].setTranslation(pos(b.chest).add(new V(0, 0, 0.4)), true);
+  const speeds = m.bodies.map(() => new V());
+  speeds[id].z = -12;
+  impact(
+    m,
+    m.last,
+    id,
+    b.hands[1].userData as number,
+    speeds,
+    10,
+    "Sword",
+    "Shield",
+  );
+  assert.equal(b.combat.summary.blocks, 1);
+  assert.ok(b.hp >= 298);
+  m.close();
+});
+test("Hard CPU leaves room to respond in the opening four seconds", () => {
+  const m = new Match("Vs CPU", { ...defaults, solo: true, difficulty: 2 });
+  m.fighters[1].combat.picks = [5, 5];
+  for (let t = 0; t < 240; t++) m.step();
+  assert.ok(m.fighters[0].hp > 30);
   m.close();
 });

@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { styles } from "../../shared/model";
 import { roster } from "../../shared/roster";
-import { Scene } from "./Scene";
+import { Scene } from "./Lazy";
 export function Picker({
   ids,
   change,
@@ -53,6 +54,28 @@ export function Picker({
             </button>
           ))}
         </div>
+        <details>
+          <summary>Compare fighting styles</summary>
+          {roster.map((r, i) => (
+            <div key={i}>
+              <b style={{ color: r.color }}>{r.name}</b> · Power{" "}
+              {Math.round(styles[i].power * 100)}% · Speed{" "}
+              {styles[i].speed > 0 ? "+" : ""}
+              {styles[i].speed} ticks vs base · Guard{" "}
+              {Math.round(styles[i].guard * 12 * 10) / 10} stamina/s ·{" "}
+              {
+                [
+                  "Fast strikes",
+                  "Short dodge cooldown",
+                  "Efficient guard",
+                  "Heavy hitter",
+                  "15% stronger throws",
+                  "Longer parry",
+                ][i]
+              }
+            </div>
+          ))}
+        </details>
       </div>
     </section>
   );

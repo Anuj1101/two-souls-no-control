@@ -44,7 +44,7 @@ test("self hits and multiplier", () => {
         i.z = t >= 180 && t < 235 ? -1 : 0;
         i.punch = t > 235;
         i.lift = 0.9;
-        i.aim = i === f.inputs[0] ? -0.85 : 0.85;
+        i.aim = i === f.inputs[0] ? -1 : 1;
       }
       a.step();
     }
@@ -90,7 +90,7 @@ test("jump, guard, kick, grab a loose crate and throw", () => {
   assert.ok(pos(f.hands[0]).y > 1.1);
   l.guard = false;
   l.kick = true;
-  run(15);
+  run(20);
   assert.ok(pos(f.legs[0]).y > 0.2);
   l.kick = false;
   run(80);
@@ -102,7 +102,7 @@ test("jump, guard, kick, grab a loose crate and throw", () => {
   run(1);
   assert.equal(f.held[0]?.body2().handle, box.handle);
   l.punch = true;
-  run(3);
+  run(8);
   assert.ok(f.held[0]);
   run(1);
   assert.equal(f.held[0], null);

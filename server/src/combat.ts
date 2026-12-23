@@ -11,10 +11,10 @@ export class Match extends Arena {
   step() {
     if (this.result) return;
     if (this.mode === "Campaign") {
-      const { heavy, swap } = this.fighters[0].inputs[1];
+      const { heavy, swap, finish } = this.fighters[0].inputs[1];
       campaign(this);
       if (this.rules.solo)
-        Object.assign(this.fighters[0].inputs[1], { heavy, swap });
+        Object.assign(this.fighters[0].inputs[1], { heavy, swap, finish });
     }
     if (this.rules.solo && this.rightPunch) {
       const hand = this.fighters[0].inputs[1];

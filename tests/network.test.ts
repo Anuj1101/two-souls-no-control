@@ -105,3 +105,97 @@ test(
     assert.equal(room.rules.left, "Sword");
   },
 );
+test(
+  "queue, seat selection, team ping, AI substitution and ticket restoration",
+  { timeout: 18000 },
+  async (t) => {
+    const server = spawn(
+      process.execPath,
+      ["--import", "tsx", "server/src/index.ts"],
+      { env: { ...process.env, PORT: "3301" } },
+    );
+    const all: Socket[] = [];
+    const connect = () => {
+      const s = io("http://127.0.0.1:3301", { forceNew: true });
+      all.push(s);
+      return s;
+    };
+    t.after(() => {
+      all.forEach((s) => s.disconnect());
+      server.kill();
+    });
+    const host = connect();
+    await next(host, "connect");
+    host.emit("create", "Duo vs Duo", false, {}, true);
+    const [, , code] = await next(host, "seat");
+    host.emit("moveSeat", 1);
+    assert.equal((await next(host, "seat"))[0], 1);
+    let key = "";
+    for (let i = 0; i < 3; i++) {
+      const s = connect();
+      s.emit("create", "Duo vs Duo", false, {}, true);
+      const [n, token, room] = await next(s, "seat");
+      assert.equal(room, code);
+      if (i === 0) {
+        key = token;
+        assert.equal(n, 0);
+      }
+    }
+    const offer = next(host, "room", (r) => r.swaps?.[2] === 3);
+    all[2].emit("moveSeat", 3);
+    await offer;
+    const moved = next(all[2], "seat");
+    all[3].emit("moveSeat", 2);
+    assert.equal((await moved)[0], 3);
+    const started = next(host, "scene");
+    all.forEach((s) => s.emit("ready"));
+    await started;
+    host.emit("signal", 2);
+    assert.equal((await next(all[1], "signal"))[0], 2);
+    host.emit("pause");
+    const [before] = await next(host, "frame");
+    all[1].disconnect();
+    const [vacant] = await next(host, "room", (r) => !r.seats[0]);
+    assert.ok(vacant.expires[0] > Date.now());
+    const [after] = await next(
+      host,
+      "frame",
+      (f) => f.time < before.time - 0.2,
+    );
+    assert.ok(after.time < before.time);
+    const restored = connect();
+    restored.emit("join", code, key);
+    assert.equal((await next(restored, "seat"))[0], 0);
+    restored.emit("input", { guard: true });
+    await next(host, "frame", (f) => f.combat[0].intent[0] === "guard");
+  },
+);
+test(
+  "local pause freezes the server clock and resumes without catch-up",
+  { timeout: 15000 },
+  async (t) => {
+    const server = spawn(
+      process.execPath,
+      ["--import", "tsx", "server/src/index.ts"],
+      { env: { ...process.env, PORT: "3302" } },
+    );
+    const s = io("http://127.0.0.1:3302");
+    t.after(() => {
+      s.disconnect();
+      server.kill();
+    });
+    await next(s, "connect");
+    s.emit("create", "Vs CPU", true, { profile: "Tactical" });
+    const [before] = await next(s, "frame");
+    s.emit("pause");
+    const [paused] = await next(s, "room", (r) => r.paused);
+    assert.equal(paused.rules.profile, "Tactical");
+    let frames = 0;
+    s.on("frame", () => frames++);
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal(frames, 0);
+    s.emit("pause");
+    const [after] = await next(s, "frame");
+    assert.ok(before.time - after.time < 0.35);
+  },
+);

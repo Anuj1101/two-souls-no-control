@@ -42,7 +42,7 @@ Choose Play → Vs CPU → Fight CPU for a single-player match. Select Easy, Nor
 1. Choose Play → Training → Local play. Try walking forward together, then opposite directions. Try jumping onto the platform or pushing the orange dummies. Tap attacks to conserve shared stamina.
 2. For separate sessions use Play → Create private room. Share the six-character code and the server address. On another device on the same Wi-Fi open http://HOST-LAN-IP:3000 using the host computer's private IPv4 address from ipconfig. Allow Node on the private network if required. Choose Join room and enter the code. Each player clicks Ready.
 3. Training and Boss use two seats. Duo vs Duo needs four separate browser sessions. Seats fill A left, A right, B left, B right. To test on one computer open fresh tabs directly at the URL. Duplicating an active tab can copy its session token.
-4. Match settings apply when the host creates a room. A knockout or ring-out ends the round. At timeout the most health wins. Everyone selects Rematch to restart. A disconnected seat pauses physics and stays reserved for 30 seconds. After that a new player can join by code. Empty rooms expire. A server restart clears all rooms.
+4. Match settings apply when the host creates a room. A knockout or ring-out ends the round. At timeout the most health wins. Everyone selects Rematch to restart. AI fills a disconnected seat during combat. Rejoin in the original tab within 30 seconds to reclaim it. After that a new player can join by code. Empty rooms expire. A server restart clears all rooms.
 
 ## Default controls
 
@@ -64,12 +64,12 @@ Movement is fighter-relative. Move both legs forward to advance. Use unequal for
 ## Implementation and verification
 
 - server/src/physics.ts builds 15 bodies per fighter with Rapier contacts, powered knee hinges, spherical joints, damped angular corrections, foot drive and chest support. The remaining joints use soft target angles and can bend beyond human limits. Movement and jump assistance are arcade-style.
-- server/src/combat.ts handles the basic pursuit bot, impact thresholds, self hits, blocking, cooldowns and scoring. Damage uses pre-step relative speed and contact force integrated over a step. Stronger moving parts get attack priority.
+- server/src/combat.ts advances the simulation. duel.ts selects weighted CPU tactics, actions.ts handles timing and impact.ts resolves physical contacts. Damage uses pre-step relative speed and contact force integrated over a step. Stronger moving parts get attack priority.
 - server/src/index.ts owns rooms, seat validation, input clamping, a 60 Hz fixed step and snapshots. shared/model.ts defines common types and settings. client/src contains the React menus, Zustand state, input, Three scene, effects and interpolation.
-- Run `npm test` with ports 3298 and 3299 available. Tests cover limb actions, balance, impact damage, grab and throw, joint stability and a four-client timed match with rematch. The tests launch their own server. Run `npm run build` to type-check and bundle.
+- Run `npm test` with ports 3298, 3299, 3301 and 3302 available. Tests cover limb actions, balance, impact damage, grab and throw, joint stability and a four-client timed match with rematch. The tests launch their own server. Run `npm run build` to type-check and bundle.
 - For a manual synchronization check, connect two browsers to Training, operate one side at a time, compare HP and motion, then reload one browser and confirm its original seat returns. In Duo verify that players three and four only drive the second body. Try Maximum Chaos to check self-damage.
 
-This is a local/LAN MVP. Internet play requires hosting the Node process with WebSocket support. Public deployment, load testing, high-latency compensation, anti-abuse controls and Battle Royale are outside this build. The bot is a simple scripted opponent. The camera follows from a fixed arena direction. Audio uses synthesized impact tones. No external art assets.
+Internet play requires a Node host with WebSocket support. Rooms and the public queue are held in one process. The game has no server migration, skill ranking or rollback netcode. The camera follows from a fixed arena direction. Audio uses synthesized impact tones. No external art assets.
 
 ## Campaign and equipment
 
@@ -91,9 +91,9 @@ Defeat the Rookie, Boxer, Kicker, Wrestler, Tank, Ninja, Berserker, Twins, Mirro
 
 Choose Volt, Lynx, Atlas, Brim, Orbit or Frost under Play. Click the L or R name above the roster to edit that half. Pick the same character twice for a matching outfit. Solo and shared-keyboard choices are saved in this browser. In a private room, each player selects their own character in the lobby. Cancel Ready to change it before the match. The two halves share one body, health and stamina. Each choice also sets the fighting style of that side. The Mirror copies your pair.
 
-## v0.9.0 combat playtest
+## v1.0.0 combat and controls
 
-This single release combines the six combat milestones. All combat decisions use the server clock, 60 simulation ticks per second. Edit server/src/actions.ts for the timing, energy, style and damage parameters. Contact rules live in server/src/impact.ts.
+All combat decisions use the server clock, 60 simulation ticks per second. Edit server/src/actions.ts for the timing, energy, style and damage parameters. Contact rules live in server/src/impact.ts.
 
 |Action|Online or solo left|Shared left|Shared right or solo right equipment|
 |---|---|---|---|
@@ -101,12 +101,25 @@ This single release combines the six combat milestones. All combat decisions use
 |Drop or pick up|X|X|Period|
 |Throw weapon|Punch + X|F + X|J + period on shared keyboard, K + period in solo|
 
-- Aim up for an uppercut, aim sideways for a hook, or aim straight for a jab. Charge for up to 0.75 s. Charging increases incoming damage. Timed hits within 600 ms build up to 40% bonus. Holding the same strike repeatedly reduces its damage.
+- Aim up for an uppercut, aim sideways for a hook, or aim straight for a jab. Charge for up to 0.75 s. Charging increases incoming damage. Timed hits within 600 ms build up to 40% bonus. Repeating the same strike reduces damage even on separate presses. A miss resets the combo. Guard in the first four ticks to cancel a light hand attack for four stamina.
 - Kick while jumping, strafing, moving backward or aiming down for a flying kick, side kick, sweep or low kick. A neutral kick goes forward. Double-tap a direction to dodge.
-- Guard on the incoming side. The first 150 ms can parry. Hammer and heavy strikes break ordinary guards. Shield bashes can interrupt. The shared pool has 60 stamina and each soul has a protected 20. Below 10 total you are exhausted until above 25.
+- Guard on the incoming side. The first 150 ms can parry. Hammer and heavy strikes break ordinary guards. Shield bashes can interrupt. The shared pool has 60 stamina and each soul has a protected 20. At 10 or less, or when neither side can afford a basic strike, exhaustion lasts until above 25.
 - After a fall, wait for normal recovery or tap recover for a faster rise. Add guard for damage reduction or sideways input for a roll. Both souls recovering together accelerate the rise. Recovery costs 10 with a 1.5 s cooldown.
 - In a grip, push or pull with forward or back. Grabbing an arm locks it. Hold grab plus recover on the trapped side to escape. Tap the equipment key after holding a target for 0.2 s to attempt a disarm. Punch while holding to throw. A second grip strengthens the throw. Grips expire after two seconds. Swords, hammers and shields drop physically and anyone with a free fist can pick them up. The two-handed ram stays attached.
-- Attack together within five ticks for a synchronized strike. Alternate hits, protect a strike with a guard, or recover together for sync. Self hits and conflicting movement reduce sync. At 80 sync a simultaneous strike consumes 80 to finish with extra power. Synced attacks still require physical contact.
+- Attack within 11 ticks (183 ms) for coordinated strikes. Alternate successful hits, cover a landed strike or parry with both hands guarding to gain sync. Self hits and opposing movement reduce sync. At 25 sync regeneration increases, at 50 guard costs less and at 75 coordinated damage increases. At 80 both players must activate Finish within 11 ticks. A complete miss refunds 40. Synced attacks still require physical contact.
 - Volt recovers from strikes faster but guard costs more. Lynx dodges sooner with lighter hits. Atlas guards cheaply with reduced power. Brim hits harder with slower recovery. Orbit throws harder with lighter strikes. Frost gets two extra parry ticks with slightly weaker attacks and costlier guard.
 
 These are starting parameters for playtesting. The left and right status lines show reserves, loadout and intent. Positions, HP, equipment and sync come from the same server snapshot. No player accounts or database are required.
+
+
+| Action | Solo | Online | Shared keyboard |
+|---|---|---|---|
+| Finish | V | Each player presses V | V and / |
+| Pause or resume | Escape | Unavailable | Escape |
+| Team call | — | Attack, Guard, Recover or Finish in the HUD | — |
+
+In local Training, follow eight on-screen tasks. On touchscreens use the stick and hold a combat button with another finger. Select L or R to change the active hand. Gear drops or picks up a weapon. Hold punch with Gear to throw. Tap the same direction twice to dodge. Rise triggers recovery.
+
+Quick match joins the first available public four-seat lobby. Private rooms still accept a room code. Take an open seat or request a swap and wait for the other player to accept. Everyone must ready up to start. A 30-second reservation protects disconnected players, then a replacement can join by code. Leaving explicitly releases a seat immediately. Teammate calls are private to the other half of the same fighter.
+
+Vs CPU offers Balanced, Tactical, Defensive and Aggressive profiles. The AI reacts to recent attacks and can use nearby gear or crates. It does not plan multi-step paths. Accuracy counts landed melee attacks per committed limb, excluding blocked hits. Damage includes projectile and collision damage and is capped by remaining HP. Graphics presets are in Play → Match settings. The menu preview and match share the dynamically imported 3D renderer.

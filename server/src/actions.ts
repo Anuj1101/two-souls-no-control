@@ -4,6 +4,12 @@ import { Vector3 as V, Quaternion as Q } from "three";
 
 // All durations use the authoritative 60 Hz clock.
 export const tune = {
+  window: 11,
+  wind: 8,
+  heavyWind: 14,
+  regenWait: 12,
+  cancelCost: 4,
+  refund: 40,
   comboTicks: 36,
   comboCap: 0.4,
   parryTicks: 9,
@@ -32,14 +38,8 @@ export const tune = {
   finish: 80,
   gripDrain: 9,
 };
-export const styles = [
-  { power: 1, speed: 3, guard: 1.18 }, // Volt
-  { power: 0.92, speed: 2, guard: 1 }, // Lynx
-  { power: 0.94, speed: 0, guard: 0.68 }, // Atlas
-  { power: 1.13, speed: -3, guard: 1 }, // Brim
-  { power: 0.96, speed: 0, guard: 1 }, // Orbit
-  { power: 0.97, speed: 0, guard: 1.04 }, // Frost
-];
+import { styles } from "../../shared/model.ts";
+export { styles };
 export function moveName(i: Input, w: Weapon) {
   if (i.kick)
     return i.jump
@@ -62,6 +62,11 @@ export function moveName(i: Input, w: Weapon) {
         : "jab";
 }
 const limb = () => ({
+  bufferedUntil: -1,
+  queuedKick: false,
+  pending: false,
+  vote: -999,
+  voted: false,
   id: 0,
   start: -999,
   end: 0,
@@ -86,7 +91,7 @@ const limb = () => ({
   tapAt: -999,
   grip: 0,
   pressed: false,
-  repeated: false,
+
   finish: false,
   coordinated: false,
   axis: 0,
@@ -104,6 +109,22 @@ export const phase = (a: Strike, t: number) =>
           ? "recovery"
           : "idle";
 export class Actions {
+  summary = {
+    attempts: 0,
+    hits: 0,
+    dealt: 0,
+    self: 0,
+    blocks: 0,
+    parries: 0,
+    best: 0,
+  };
+  blockedSince = -1;
+  pendingRefund = 0;
+  launching = false;
+  balanceHint = "";
+  impactUntil = 0;
+  previous = "";
+  streak = 0;
   sides = [limb(), limb()];
   picks = [-1, -1];
   shared = tune.shared;
@@ -164,6 +185,7 @@ export class Actions {
   confirm(i: number, t: number) {
     this.combo = t - this.lastHit <= tune.comboTicks ? this.combo + 1 : 1;
     if (this.combo > 1 && this.lastSide !== i) this.addSync(tune.syncGain);
+    this.summary.best = Math.max(this.summary.best, this.combo);
     this.lastHit = t;
     this.lastSide = i;
     return 1 + Math.min(tune.comboCap, (this.combo - 1) * 0.1);
@@ -171,8 +193,71 @@ export class Actions {
   begin(f: Fighter, conflict: boolean) {
     const t = f.a.tick,
       [l, r] = f.inputs;
-    if (this.total < tune.exhaust) this.exhausted = true;
+    this.balanceHint = conflict
+      ? "Opposing steps"
+      : t < this.impactUntil
+        ? "Heavy impact"
+        : f.balance < 45
+          ? "Off centre · steady your feet"
+          : "";
+    for (const [i, s] of this.sides.entries()) {
+      if (s.pending && t >= s.activeEnd) {
+        if (!s.hit) this.combo = 0;
+        s.pending = false;
+      }
+      const vote = f.inputs[i].finish;
+      if (vote && !s.voted && this.sync >= tune.finish) s.vote = t;
+      s.voted = vote;
+    }
+    if (this.pendingRefund && this.sides.every((s) => !s.pending)) {
+      this.addSync(this.pendingRefund);
+      this.pendingRefund = 0;
+    }
+    if (
+      this.total <= tune.exhaust ||
+      f.loadout.every(
+        (w, i) =>
+          this.reserve[i] + this.shared <
+          Math.min(gear.Fist.cost, gear[w].cost),
+      )
+    )
+      this.exhausted = true;
     if (this.total > tune.restore) this.exhausted = false;
+    this.launching =
+      this.sync >= tune.finish &&
+      !this.exhausted &&
+      !f.down &&
+      t >= this.stun &&
+      t >= this.dodgeUntil &&
+      this.sides.every(
+        (s, i) =>
+          t - s.vote <= tune.window &&
+          t >= s.end &&
+          t >= s.locked &&
+          !s.charging &&
+          !f.held[i] &&
+          !f.inputs[i].guard &&
+          !f.inputs[i].recover &&
+          !f.inputs[i].jump &&
+          !f.inputs[i].swap &&
+          !f.inputs[i].grab,
+      ) &&
+      this.shared >=
+        f.loadout.reduce(
+          (sum, w, i) => sum + Math.max(0, gear[w].cost - this.reserve[i]),
+          0,
+        );
+    if (this.launching) {
+      for (const [i, w] of f.loadout.entries()) {
+        const cost = gear[w].cost,
+          local = Math.min(cost, this.reserve[i]);
+        this.reserve[i] -= local;
+        this.shared -= cost - local;
+      }
+      this.sync -= tune.finish;
+      this.pendingRefund = tune.refund;
+      for (const s of this.sides) s.vote = -999;
+    }
     if (t - this.lastHit > tune.comboTicks) this.combo = 0;
     if (conflict) this.addSync(-0.8);
     const held = l.recover || r.recover;
@@ -192,7 +277,6 @@ export class Actions {
               ? "defensive"
               : "quick rise";
         if (both) {
-          this.addSync(10);
           f.down = Math.min(f.down, 12);
         }
         if (roll) {
@@ -214,7 +298,21 @@ export class Actions {
       const attempting = f.inputs.some(
         (i) => i.guard || i.punch || i.kick || i.heavy,
       );
-      if (!attempting || this.exhausted) this.regen(f.a.rules.regen / 60);
+      if (attempting && this.blockedSince < 0) this.blockedSince = t;
+      if (
+        !attempting ||
+        this.exhausted ||
+        t - this.blockedSince >= tune.regenWait
+      ) {
+        const moving = f.inputs.some((i) => i.x || i.z);
+        this.regen(
+          (f.a.rules.regen / 60) *
+            (moving ? 0.65 : 1) *
+            (this.sync >= 25 ? 1.08 : 1),
+        );
+      }
+    } else {
+      this.blockedSince = -1;
     }
     return t < this.recoverUntil;
   }
@@ -222,10 +320,39 @@ export class Actions {
     const t = f.a.tick,
       a = this.sides[i],
       other = this.sides[1 - i],
-      cmd = f.inputs[i],
+      cmd = { ...f.inputs[i] },
       w = f.loadout[i],
       style = this.style(i);
     const repeat = a.pressed;
+    if (!repeat && (cmd.punch || cmd.kick) && a.end > t && a.end - t <= 6) {
+      a.bufferedUntil = a.end;
+      a.queuedKick = cmd.kick;
+    }
+    if (cmd.guard || cmd.heavy || t < this.stun) a.bufferedUntil = -1;
+    if (t === a.bufferedUntil) {
+      cmd.kick = a.queuedKick;
+      cmd.punch = !cmd.kick;
+    }
+    if (this.launching) {
+      a.lastDir = "";
+      cmd.punch = true;
+      cmd.kick = cmd.heavy = false;
+    }
+    if (cmd.guard && freeForCancel() && this.spend(i, tune.cancelCost)) {
+      a.pending = false;
+      a.impact = a.activeEnd = a.end = t;
+      this.combo = 0;
+    }
+    function freeForCancel() {
+      return (
+        t < a.impact &&
+        t - a.start < 4 &&
+        !a.heavy &&
+        !a.finish &&
+        !a.kick &&
+        w !== "Ram"
+      );
+    }
     a.pressed = cmd.punch || cmd.kick;
     const free = !f.down && t >= this.stun && t >= a.locked;
     const dir =
@@ -234,7 +361,7 @@ export class Actions {
         : Math.abs(cmd.z) > 0.75
           ? "z" + Math.sign(cmd.z)
           : "";
-    if (dir && dir !== a.lastDir) {
+    if (!this.launching && dir && dir !== a.lastDir) {
       if (
         free &&
         !this.exhausted &&
@@ -264,7 +391,10 @@ export class Actions {
       t >= a.end &&
       !a.charging &&
       !this.exhausted &&
-      this.spend(i, (tune.guardDrain * style.guard) / 60)
+      this.spend(
+        i,
+        (tune.guardDrain * style.guard * (this.sync >= 50 ? 0.9 : 1)) / 60,
+      )
     );
     if (a.guard && !was && t < a.guardNext) a.guardAt = -999;
     if (a.guard && !was && t >= a.guardNext) {
@@ -291,7 +421,12 @@ export class Actions {
       ) {
         a.charging = true;
         a.charge++;
-      } else if (a.charging || cmd.kick || (w === "Ram" ? tandem : cmd.punch)) {
+      } else if (
+        this.launching ||
+        a.charging ||
+        cmd.kick ||
+        (w === "Ram" ? tandem : cmd.punch)
+      ) {
         if (a.charging) a.spentCharge = true;
         const charged = a.charging,
           amount = a.charge / tune.chargeTicks;
@@ -301,9 +436,11 @@ export class Actions {
         a.charge = 0;
         const heavy = charged || (!kick && w === "Hammer");
         const cost = spec.cost + (charged ? Math.ceil(5 + 10 * amount) : 0);
-        if (this.spend(i, cost)) {
+        if (this.launching || this.spend(i, cost)) {
           a.id++;
-          a.repeated = repeat && !charged;
+          a.pending = true;
+          this.summary.attempts++;
+
           a.start = t;
           a.kick = kick;
           a.heavy = heavy;
@@ -311,25 +448,20 @@ export class Actions {
           a.name = moveName({ ...cmd, kick, heavy: charged }, w);
           a.axis = cmd.aim || cmd.x * 0.55;
           a.lift = cmd.lift;
-          a.impact = t + (heavy ? 8 : kick ? 5 : 3);
+          a.impact = t + (heavy ? tune.heavyWind : kick ? 10 : tune.wind);
           a.activeEnd = a.impact + 12;
           a.end =
             t +
             spec.delay +
+            6 +
             (charged ? 10 : 0) -
             (w === "Ram" ? 0 : style.speed);
           a.hit = false;
           a.seen.clear();
-          a.finish = false;
+          a.finish = this.launching;
           a.coordinated = false;
-          if (Math.abs(other.start - t) <= 5) {
+          if (other.pending && Math.abs(other.start - t) <= tune.window)
             a.coordinated = other.coordinated = true;
-            if (this.sync >= tune.finish) {
-              this.sync -= tune.finish;
-              a.finish = other.finish = true;
-            } else this.addSync(5);
-          }
-          if (other.guard) this.addSync(3);
         } else a.charge = 0;
       }
     }
@@ -340,6 +472,14 @@ export class Actions {
   snapshot(f: Fighter) {
     const t = f.a.tick;
     return {
+      summary: { ...this.summary },
+      votes: this.sides.map((s) => t - s.vote <= tune.window),
+      charge: this.sides.map((s) =>
+        Math.round((s.charge * 100) / tune.chargeTicks),
+      ),
+      dodge: Math.max(0, this.nextDodge - t),
+      recover: Math.max(0, this.nextRecovery - t),
+      balanceHint: this.balanceHint,
       shared: this.shared,
       reserve: [...this.reserve],
       sync: this.sync,
@@ -369,7 +509,11 @@ export class Actions {
                           ? "grab"
                           : f.inputs[i].jump
                             ? "jump"
-                            : "ready";
+                            : f.inputs[i].z < -0.5
+                              ? "moving forward"
+                              : Math.abs(f.inputs[i].x) > 0.5
+                                ? "stepping"
+                                : "ready";
       }),
     };
   }

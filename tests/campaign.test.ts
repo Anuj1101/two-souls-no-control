@@ -20,7 +20,7 @@ test("equipped hands are stable at rest and the ram needs both inputs", () => {
       f.inputs[1].punch = true;
       m.step();
       assert.equal(f.energy, 74);
-      assert.deepEqual(f.cooldown, [44, 44]);
+      assert.deepEqual(f.cooldown, [50, 50]);
     }
     m.close();
   }

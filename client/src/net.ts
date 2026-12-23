@@ -3,6 +3,8 @@ import { io } from "socket.io-client";
 import { blank, type Room, type Frame, type Shape } from "../../shared/model";
 export const socket = io(import.meta.env.VITE_SERVER_URL?.trim() || undefined);
 type State = {
+  ping?: number;
+  signal?: string;
   room?: Room;
   seat: number;
   frame?: Frame;
@@ -84,11 +86,12 @@ export const actions = [
   "Aim down",
   "Charge",
   "Drop / pick up",
+  "Finish",
 ];
 export const initial = [
-  "KeyW KeyS KeyA KeyD Mouse0 KeyF Mouse2 Space ShiftLeft KeyR KeyQ KeyE KeyT KeyG KeyC KeyX",
-  "KeyW KeyS KeyA KeyD KeyF KeyG KeyH Space ShiftLeft KeyR KeyQ KeyE KeyT KeyB KeyC KeyX",
-  "ArrowUp ArrowDown ArrowLeft ArrowRight KeyJ KeyK KeyL Enter ShiftRight KeyP KeyU KeyO KeyI KeyM KeyN Period",
+  "KeyW KeyS KeyA KeyD Mouse0 KeyF Mouse2 Space ShiftLeft KeyR KeyQ KeyE KeyT KeyG KeyC KeyX KeyV",
+  "KeyW KeyS KeyA KeyD KeyF KeyG KeyH Space ShiftLeft KeyR KeyQ KeyE KeyT KeyB KeyC KeyX KeyV",
+  "ArrowUp ArrowDown ArrowLeft ArrowRight KeyJ KeyK KeyL Enter ShiftRight KeyP KeyU KeyO KeyI KeyM KeyN Period Slash",
 ].map((s) => s.split(" "));
 let flushStrike: (() => void) | undefined;
 const held = [false, false],
@@ -100,7 +103,30 @@ export function strike(side: number, on: boolean) {
     flushStrike?.();
   }
 }
+export const touch = [blank(), blank()];
+export function flush() {
+  flushStrike?.();
+}
+export const signals = ["Attack!", "Guard!", "Recover!", "Finish!"];
+let timeout: number;
+socket.on("signal", (n: number) => {
+  set({ signal: signals[n] });
+  clearTimeout(timeout);
+  timeout = window.setTimeout(() => set({ signal: "" }), 1800);
+});
+setInterval(() => {
+  if (socket.connected && useGame.getState().room?.local === false) {
+    const t = performance.now();
+    socket
+      .timeout(3000)
+      .emit("latency", (err: unknown) =>
+        set({ ping: err ? 3000 : Math.round(performance.now() - t) }),
+      );
+  }
+}, 2500);
 export function releaseStrikes() {
+  touch.forEach((c) => Object.assign(c, blank()));
+
   held.fill(false);
   until.fill(0);
 }
@@ -111,6 +137,12 @@ export function controls(keys: string[][]) {
   let x = 0,
     y = 0;
   const down = (e: KeyboardEvent) => {
+    if (e.code === "Escape" && useGame.getState().room?.local && !e.repeat) {
+      reset();
+      socket.emit("pause");
+      return;
+    }
+    if (useGame.getState().room?.paused) return;
     if (useGame.getState().frame && !useGame.getState().frame?.result) {
       if (
         !e.repeat &&
@@ -160,13 +192,15 @@ export function controls(keys: string[][]) {
       recover: k[9],
       heavy: k[14],
       swap: k[15],
+      finish: k[16],
       aim: +k[10] - +k[11] || (!n ? x : 0),
       lift: +k[12] - +k[13] || (!n ? y : 0),
     };
   };
   const send = (urgent = false) => {
     const { room, frame, seat } = useGame.getState();
-    if (!socket.connected || !room || !frame || frame.result) return;
+    if (!socket.connected || !room || room.paused || !frame || frame.result)
+      return;
     const first = read(room.local && !room.rules.solo ? 1 : 0);
     const other = room.local
       ? room.rules.solo
@@ -174,6 +208,7 @@ export function controls(keys: string[][]) {
         : read(2)
       : undefined;
     if (room.rules.solo && other) {
+      other.finish = first.finish;
       other.heavy = pressed.has("KeyN");
       other.swap = pressed.has("Period");
     }
@@ -185,6 +220,12 @@ export function controls(keys: string[][]) {
         : seat % 2 === side
           ? first
           : undefined;
+      if (cmd) {
+        for (const [k, v] of Object.entries(touch[side]))
+          if (v) Object.assign(cmd, { [k]: v });
+        if (room.rules.solo && other && (first.finish || other.finish))
+          other.finish = first.finish = true;
+      }
       if (cmd && (held[side] || until[side] > performance.now())) {
         cmd.punch = true;
         cmd.aim = cmd.x || (side ? 0.28 : -0.28);
@@ -193,9 +234,14 @@ export function controls(keys: string[][]) {
     }
     (urgent ? socket : socket.volatile).emit("input", first, other);
   };
+  socket.on("room", onRoom);
+  function onRoom(r: Room) {
+    if (r.paused) reset();
+  }
   flushStrike = () => send(true);
   const timer = setInterval(() => send(), 1000 / 40);
   return () => {
+    socket.off("room", onRoom);
     flushStrike = undefined;
     clearInterval(timer);
     window.removeEventListener("keydown", down);
