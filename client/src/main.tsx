@@ -37,9 +37,10 @@ function App() {
     localStorage.setItem("soulPick" + side, String(id));
     choose((prev) => prev.map((p, i) => (i === side ? id : p)));
   };
-  const [keys, bind] = useState<string[][]>(
-    () => JSON.parse(localStorage.keysTS || "null") || initial,
-  );
+  const [keys, bind] = useState<string[][]>(() => {
+    const old = JSON.parse(localStorage.keysTS || "null");
+    return initial.map((row, i) => row.map((key, j) => old?.[i]?.[j] ?? key));
+  });
   const [now, time] = useState(Date.now());
   useEffect(() => controls(keys), [keys]);
   useEffect(() => {
@@ -283,7 +284,20 @@ function App() {
                   <p>
                     Walk together to advance. Move one leg to turn. Aim with the
                     mouse online. Hold grab near a target and punch to throw.
-                    Hold recovery after a fall.
+                    Tap recovery to stabilize. Double-tap a direction to dodge.
+                    Tap guard just before impact to parry.
+                  </p>
+                  <p>
+                    Chain hits within 0.6 s. Punch while aiming up for an
+                    uppercut, sideways for a hook. Hold charge and release for a
+                    heavy. Kick with jump, sideways movement, back or low aim
+                    for different kicks.
+                  </p>
+                  <p>
+                    Drop or pick up nearby gear with X. Add punch to throw it.
+                    Solo right hand uses N and period. Escape a grab with grab +
+                    recovery. Match your partner’s timing to build sync. At 80
+                    sync, attack together for a finisher.
                   </p>
                   <small>Click a key, then press its replacement.</small>
                   <div className="grid grid-cols-4 gap-1 my-3 items-center text-xs">
@@ -422,6 +436,7 @@ function App() {
                   </div>
                 ))}
                 <small>HP / STAMINA / BALANCE</small>
+                {frame.combat?.[i] && <CombatPanel info={frame.combat[i]} />}
               </div>
             ))}
           </div>
@@ -468,8 +483,37 @@ function App() {
           ) : null}
         </div>
       )}
-      <span className="game-version">v0.3.0</span>
+      <span className="game-version">v0.9.0</span>
     </main>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
+
+function CombatPanel({
+  info: c,
+}: {
+  info: NonNullable<import("../../shared/model").Frame["combat"]>[number];
+}) {
+  return (
+    <div className="fight-status">
+      <div>
+        {c.exhausted
+          ? "Exhausted"
+          : c.stun
+            ? "Staggered"
+            : c.combo > 1
+              ? c.combo + " hits"
+              : "Pool " + Math.round(c.shared)}{" "}
+        · Sync {Math.floor(c.sync)}%
+      </div>
+      <div className="sync">
+        <div style={{ width: c.sync + "%" }} />
+      </div>
+      {c.intent.map((v, i) => (
+        <div key={i} className={i ? "red" : "blue"}>
+          {i ? "R" : "L"} {Math.ceil(c.reserve[i])} · {c.weapons[i]} · {v}
+        </div>
+      ))}
+    </div>
+  );
+}

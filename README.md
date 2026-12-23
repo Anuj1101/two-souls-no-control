@@ -59,7 +59,7 @@ Choose Play → Vs CPU → Fight CPU for a single-player match. Select Easy, Nor
 
 Change bindings under Controls by clicking a cell and pressing a keyboard key. Restore defaults restores mouse buttons too. The on-screen hints use default keys. Some keyboards miss simultaneous key presses.
 
-Movement is fighter-relative. Move both legs forward to advance. Use unequal forward/back inputs to turn. Aim before grabbing. Hold grab close to a body or crate, then punch to throw, or let go to release. A hand can catch your own limbs. Holding both kicks or fighting over direction costs balance. Stop conflicting inputs and hold recovery. Green, blue and amber indicate health, stamina and balance.
+Movement is fighter-relative. Move both legs forward to advance. Use unequal forward/back inputs to turn. Aim before grabbing. Hold grab close to a body or crate, then punch to throw, or let go to release. A hand can catch your own limbs. Holding both kicks or fighting over direction costs balance. Stop conflicting inputs and press recovery. Green, blue and amber indicate health, stamina and balance.
 
 ## Implementation and verification
 
@@ -83,10 +83,30 @@ Open Play → Campaign. Choose Solo to use the online controls for the blue side
 | Shield | 8 | Bash or hold guard for extra protection |
 | Ram | 26 total | Both hands hold one bar. Press punch together to drive it forward. |
 
-Use the normal punch input for equipped attacks. Kick remains available. Choose Fist if you want to grapple. Weapon collisions can hurt your own body. Gear is fixed for the match.
+Use the normal punch input for equipped attacks. Kick remains available. Choose Fist if you want to grapple. Weapon collisions can hurt your own body. One-handed gear can change ownership during combat.
 
-Defeat the Rookie, Boxer, Kicker, Wrestler, Tank, Ninja, Berserker, Twins, Mirror and Soul Crusher before the timer expires. Both twins must fall. The final boss switches to faster attacks below half health. Earn one star for a win, two for retaining at least half your health and three for retaining at least 80%. Next level keeps the room and equipment. Progress is saved per browser origin in local storage and level locks are local to the menu. The AI uses scripted decisions. No account sync, weapon pickups or cosmetic rewards are included.
+Defeat the Rookie, Boxer, Kicker, Wrestler, Tank, Ninja, Berserker, Twins, Mirror and Soul Crusher before the timer expires. Both twins must fall. The final boss switches to faster attacks below half health. Earn one star for a win, two for retaining at least half your health and three for retaining at least 80%. Next level keeps the room and equipment. Progress is saved per browser origin in local storage and level locks are local to the menu. The AI uses scripted decisions. No account sync or cosmetic rewards are included.
 
 ## Characters
 
-Choose Volt, Lynx, Atlas, Brim, Orbit or Frost under Play. Click the L or R name above the roster to edit that half. Pick the same character twice for a matching outfit. Solo and shared-keyboard choices are saved in this browser. In a private room, each player selects their own character in the lobby. Cancel Ready to change it before the match. The two halves share one body, health and stamina. Helmet and armor choices are cosmetic. The Mirror copies your pair.
+Choose Volt, Lynx, Atlas, Brim, Orbit or Frost under Play. Click the L or R name above the roster to edit that half. Pick the same character twice for a matching outfit. Solo and shared-keyboard choices are saved in this browser. In a private room, each player selects their own character in the lobby. Cancel Ready to change it before the match. The two halves share one body, health and stamina. Each choice also sets the fighting style of that side. The Mirror copies your pair.
+
+## v0.9.0 combat playtest
+
+This single release combines the six combat milestones. All combat decisions use the server clock, 60 simulation ticks per second. Edit server/src/actions.ts for the timing, energy, style and damage parameters. Contact rules live in server/src/impact.ts.
+
+|Action|Online or solo left|Shared left|Shared right or solo right equipment|
+|---|---|---|---|
+|Charge and release|C|C|N|
+|Drop or pick up|X|X|Period|
+|Throw weapon|Punch + X|F + X|J + period on shared keyboard, K + period in solo|
+
+- Aim up for an uppercut, aim sideways for a hook, or aim straight for a jab. Charge for up to 0.75 s. Charging increases incoming damage. Timed hits within 600 ms build up to 40% bonus. Holding the same strike repeatedly reduces its damage.
+- Kick while jumping, strafing, moving backward or aiming down for a flying kick, side kick, sweep or low kick. A neutral kick goes forward. Double-tap a direction to dodge.
+- Guard on the incoming side. The first 150 ms can parry. Hammer and heavy strikes break ordinary guards. Shield bashes can interrupt. The shared pool has 60 stamina and each soul has a protected 20. Below 10 total you are exhausted until above 25.
+- After a fall, wait for normal recovery or tap recover for a faster rise. Add guard for damage reduction or sideways input for a roll. Both souls recovering together accelerate the rise. Recovery costs 10 with a 1.5 s cooldown.
+- In a grip, push or pull with forward or back. Grabbing an arm locks it. Hold grab plus recover on the trapped side to escape. Tap the equipment key after holding a target for 0.2 s to attempt a disarm. Punch while holding to throw. A second grip strengthens the throw. Grips expire after two seconds. Swords, hammers and shields drop physically and anyone with a free fist can pick them up. The two-handed ram stays attached.
+- Attack together within five ticks for a synchronized strike. Alternate hits, protect a strike with a guard, or recover together for sync. Self hits and conflicting movement reduce sync. At 80 sync a simultaneous strike consumes 80 to finish with extra power. Synced attacks still require physical contact.
+- Volt recovers from strikes faster but guard costs more. Lynx dodges sooner with lighter hits. Atlas guards cheaply with reduced power. Brim hits harder with slower recovery. Orbit throws harder with lighter strikes. Frost gets two extra parry ticks with slightly weaker attacks and costlier guard.
+
+These are starting parameters for playtesting. The left and right status lines show reserves, loadout and intent. Positions, HP, equipment and sync come from the same server snapshot. No player accounts or database are required.

@@ -1,3 +1,4 @@
+import { Actions, tune, phase as attackPhase } from "./actions.ts";
 import R from "@dimforge/rapier3d-compat";
 import { Vector3 as V, Quaternion as Q, Euler } from "three";
 import {
@@ -37,6 +38,11 @@ export class Arena {
   shapes: Shape[] = [];
   bodies: R.RigidBody[] = [];
   fighters: Fighter[] = [];
+  throws = new Map<
+    number,
+    { owner: number; until: number; hit: Set<number> }
+  >();
+  loot: R.RigidBody[] = [];
   hits: Hit[] = [];
   tick = 0;
   result = "";
@@ -81,6 +87,25 @@ export class Arena {
     if (mode !== "Training") this.fighters.push(new Fighter(this, 1));
     if (mode === "Campaign" && rules.level === 8)
       this.fighters.push(new Fighter(this, 2));
+    for (const f of this.fighters)
+      for (const w of f.loadout)
+        if (w !== "Fist" && w !== "Ram") {
+          const item = this.box(
+            "loot",
+            w === "Sword"
+              ? [0.12, 0.65, 0.09]
+              : w === "Hammer"
+                ? [0.32, 0.56, 0.22]
+                : [0.5, 0.13, 0.5],
+            0,
+            -10,
+            0,
+            1.25,
+          );
+          this.shapes[item.userData as number].weapon = w;
+          item.setEnabled(false);
+          this.loot.push(item);
+        }
   }
   box(
     name: string,
@@ -121,7 +146,10 @@ export class Arena {
 export class Fighter {
   inputs = [blank(), blank()];
   hp: number;
-  energy = 100;
+  combat = new Actions();
+  get energy() {
+    return this.combat.total;
+  }
   balance = 100;
   down = 0;
   yaw: number;
@@ -218,30 +246,7 @@ export class Fighter {
       }
       const weapon = this.loadout[this.hands.length];
       this.hands.push(p);
-      a.shapes[p.userData as number].weapon = weapon;
-      // Extra hand colliders follow the arm servo and resolve physical weapon contacts.
-      const attach = (
-        w: number,
-        h: number,
-        d: number,
-        y: number,
-        m: number,
-      ) => {
-        a.world.createCollider(
-          R.ColliderDesc.cuboid(w / 2, h / 2, d / 2)
-            .setTranslation(0, y, 0)
-            .setMass(m)
-            .setCollisionGroups(p.collider(0).collisionGroups())
-            .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS),
-          p,
-        );
-      };
-      if (weapon === "Sword") attach(0.115, 0.64, 0.08, -0.46, 0.23);
-      if (weapon === "Hammer") {
-        attach(0.07, 0.36, 0.07, -0.3, 0.1);
-        attach(0.33, 0.22, 0.25, -0.56, 0.65);
-      }
-      if (weapon === "Shield") attach(0.5, 0.13, 0.52, -0.2, 0.42);
+      this.equip(this.hands.length - 1, weapon);
       p = this.pelvis;
       for (const [i, name] of ["thigh", "shin", "foot"].entries()) {
         const b = part(
@@ -307,6 +312,62 @@ export class Fighter {
       );
     }
   }
+  equip(i: number, weapon: Weapon) {
+    const a = this.a,
+      p = this.hands[i];
+    while (p.numColliders() > 1) a.world.removeCollider(p.collider(1), true);
+    this.loadout[i] = weapon;
+    a.shapes[p.userData as number].weapon = weapon;
+    // Extra hand colliders follow the arm servo and resolve physical weapon contacts.
+    const attach = (w: number, h: number, d: number, y: number, m: number) => {
+      a.world.createCollider(
+        R.ColliderDesc.cuboid(w / 2, h / 2, d / 2)
+          .setTranslation(0, y, 0)
+          .setMass(m)
+          .setCollisionGroups(p.collider(0).collisionGroups())
+          .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS),
+        p,
+      );
+    };
+    if (weapon === "Sword") attach(0.115, 0.64, 0.08, -0.46, 0.23);
+    if (weapon === "Hammer") {
+      attach(0.07, 0.36, 0.07, -0.3, 0.1);
+      attach(0.33, 0.22, 0.25, -0.56, 0.65);
+    }
+    if (weapon === "Shield") attach(0.5, 0.13, 0.52, -0.2, 0.42);
+  }
+  drop(i: number, throwIt: boolean) {
+    const w = this.loadout[i],
+      a = this.a;
+    if (w === "Ram" || w === "Fist") return false;
+    const hand = this.hands[i],
+      p = pos(hand),
+      dir = new V(0, 0, -1).applyQuaternion(
+        new Q().setFromAxisAngle(up, this.yaw),
+      );
+    const slot = a.loot.find(
+      (b) => !b.isEnabled() && a.shapes[b.userData as number].weapon === w,
+    );
+    if (!slot) return false;
+    this.equip(i, "Fist");
+    const id = slot.userData as number;
+    if (throwIt)
+      a.throws.set(id, {
+        owner: this.team,
+        until: a.tick + 60,
+        hit: new Set(),
+      });
+    else a.throws.delete(id);
+    slot.setEnabled(true);
+    slot.setTranslation(p.addScaledVector(dir, 0.48), true);
+    slot.setLinvel(
+      dir.multiplyScalar(throwIt ? 12 : 1).add(new V(0, throwIt ? 2 : 0.5, 0)),
+      true,
+    );
+    slot.setAngvel(new V(throwIt ? 10 : 1, 0, 0), true);
+    this.combat.sides[i].locked = a.tick + 12;
+    return true;
+  }
   reach = [0, 0];
   cooldown = [0, 0];
   strike = ["", ""];
@@ -318,12 +379,41 @@ export class Fighter {
     const { tick, rules, world } = this.a;
     const [l, r] = this.inputs;
     const conflict = l.x * r.x + l.z * r.z < 0 || (l.kick && r.kick);
-    const recover = l.recover || r.recover;
+    const recover = this.combat.begin(this, conflict);
+    const lean = pos(this.chest).sub(pos(this.pelvis));
+    const feet = this.legs.map((b) => pos(b));
+    const support = feet.filter(
+      (v) => v.y < Math.min(...feet.map((p) => p.y)) + 0.095,
+    );
+    const center = this.parts
+      .reduce((v, b) => v.addScaledVector(pos(b), b.mass()), new V())
+      .divideScalar(this.parts.reduce((n, b) => n + b.mass(), 0));
+    const base = support
+      .reduce((v, b) => v.add(b), new V())
+      .divideScalar(support.length);
+    const weight = this.loadout.filter(
+      (w) => w === "Hammer" || w === "Ram",
+    ).length;
+    const instability =
+      Math.max(0, Math.hypot(lean.x, lean.z) - 0.23) * 2 +
+      Math.max(0, Math.hypot(center.x - base.x, center.z - base.z) - 0.39) *
+        1.3 +
+      weight * 0.07 +
+      (support.length === 1 ? 0.12 : 0);
+    const aligned = l.x * r.x + l.z * r.z > 0;
+
     this.balance = Math.max(
       0,
       Math.min(
         100,
-        this.balance + (conflict ? -3 : recover ? 3 : 0.55 * rules.assist),
+        this.balance +
+          (conflict
+            ? -3 - instability
+            : recover
+              ? 3
+              : tune.assist * rules.assist +
+                (aligned ? 0.16 : 0) -
+                instability),
       ),
     );
     if (!this.balance && !this.down) {
@@ -337,7 +427,7 @@ export class Fighter {
         this.balance = 55;
       }
     }
-    this.energy = Math.min(100, this.energy + rules.regen / 60);
+
     const assist = this.down ? 0 : recover ? 1.5 : rules.assist;
     const cpu = this.team > 0 && this.a.mode !== "Duo vs Duo";
     const autoStep =
@@ -388,6 +478,16 @@ export class Fighter {
     const tandem =
       this.loadout[0] === "Ram" &&
       this.energy >= 26 &&
+      !this.combat.exhausted &&
+      !this.down &&
+      tick >= this.combat.stun &&
+      this.combat.sides.every(
+        (a, k) =>
+          tick >= a.end &&
+          tick >= a.locked &&
+          !this.inputs[k].guard &&
+          this.combat.shared + this.combat.reserve[k] >= 13,
+      ) &&
       this.inputs.every(
         (cmd, k) => cmd.punch && !cmd.kick && this.cooldown[k] <= 1,
       );
@@ -422,51 +522,99 @@ export class Fighter {
       const move = new V(input.x, 0, input.z)
         .applyQuaternion(rot)
         .clampLength(0, 1);
-      const weapon = this.loadout[i],
-        spec = gear[input.kick ? "Fist" : weapon];
-      if (this.cooldown[i] > 0) this.cooldown[i]--;
+      const state = this.combat.sides[i];
       if (
-        !this.cooldown[i] &&
-        this.energy >= spec.cost &&
-        ((weapon === "Ram" ? tandem : input.punch) || input.kick)
+        input.swap &&
+        !state.swap &&
+        !this.held[i] &&
+        !this.down &&
+        tick >= state.locked &&
+        tick >= state.end &&
+        tick >= this.combat.stun
       ) {
-        this.cooldown[i] = spec.delay;
-        this.strike[i] = input.kick ? "kick" : "punch";
-        this.energy -= spec.cost;
-        const b = input.kick ? foot : hand;
-        b.applyImpulse(
-          forward
-            .clone()
-            .multiplyScalar(
-              input.kick
-                ? 10
-                : weapon === "Ram"
-                  ? 13
-                  : weapon === "Hammer"
-                    ? 14
-                    : weapon === "Sword"
-                      ? 10
-                      : 8,
-            ),
-          true,
-        );
+        if (this.loadout[i] === "Fist") {
+          const item = this.a.loot.find(
+            (b) => b.isEnabled() && pos(b).distanceTo(pos(this.pelvis)) < 1.65,
+          );
+          if (item) {
+            this.equip(i, this.a.shapes[item.userData as number].weapon!);
+            this.a.throws.delete(item.userData as number);
+            item.setEnabled(false);
+          }
+        } else this.drop(i, input.punch);
       }
-      const active =
-        this.cooldown[i] >
-        (this.strike[i] === "kick" ? 26 : gear[weapon].delay) - 12;
-      const kick = active && this.strike[i] === "kick",
+      state.swap = input.swap;
+      const weapon = this.loadout[i];
+      const action = this.combat.update(this, i, tandem);
+      const guard = action.guard,
+        active =
+          attackPhase(action, tick) === "active" &&
+          tick >= this.combat.stun &&
+          !this.down;
+      const kick = active && action.kick,
         punch = active && !kick;
-      const pitch = input.guard
-        ? 1
-        : punch || input.grab
-          ? 1.56 + input.lift * 0.7
-          : 0.32 + input.lift * 0.64;
-      servo(arm, target(pitch, 0.13 * s, input.aim), 1.3);
+      const wind = attackPhase(action, tick) === "wind-up" || action.charging;
+      const hook = action.name === "hook" || action.name === "slash";
+      if (active) {
+        const lateral = action.name === "side kick" || action.name === "sweep";
+        forward
+          .set(
+            lateral
+              ? Math.sign(action.axis || s) * 1.4
+              : hook
+                ? -s * 0.72
+                : -action.axis * 0.85,
+            action.name === "uppercut"
+              ? 0.96
+              : action.name === "low kick" || action.name === "sweep"
+                ? -0.25
+                : action.lift,
+            -1,
+          )
+          .normalize()
+          .applyQuaternion(rot);
+        if (tick === action.impact) {
+          const force =
+            (kick
+              ? 10
+              : weapon === "Ram"
+                ? 13
+                : weapon === "Hammer"
+                  ? 14
+                  : weapon === "Sword"
+                    ? 10
+                    : 8) *
+            (1 + action.strength * 0.55);
+          (kick ? foot : hand).applyImpulse(
+            forward.clone().multiplyScalar(force),
+            true,
+          );
+          if (action.name === "flying")
+            this.pelvis.applyImpulse(forward.clone().multiplyScalar(12), true);
+          if (action.heavy) this.balance = Math.max(0, this.balance - 4);
+        }
+      }
+      const pitch = wind
+        ? -0.32
+        : guard
+          ? 1
+          : punch || input.grab
+            ? 1.56 + action.lift * 0.7
+            : 0.32 + input.lift * 0.64;
+      servo(
+        arm,
+        target(
+          pitch,
+          0.13 * s + (punch && hook ? -s * 0.36 : 0),
+          active ? action.axis : input.aim,
+        ),
+        1.3,
+      );
       servo(
         elbow,
         target(
-          input.guard ? 2.72 : punch ? pitch : pitch + 0.68,
-          input.guard ? -s * 0.48 : 0,
+          guard ? 2.72 : punch ? pitch : pitch + 0.68,
+          guard ? -s * 0.48 : 0,
           input.aim,
         ),
         1.35,
@@ -476,7 +624,7 @@ export class Fighter {
         target(
           weapon === "Fist"
             ? pitch
-            : input.guard
+            : guard
               ? 1.55
               : punch
                 ? pitch
@@ -495,7 +643,11 @@ export class Fighter {
       servo(
         thigh,
         target(
-          kick ? 1.6 : step + (autoStep ? lift * 0.65 : -input.z * 0.28),
+          kick
+            ? action.name === "low kick" || action.name === "sweep"
+              ? 0.84
+              : 1.6
+            : step + (autoStep ? lift * 0.65 : -input.z * 0.28),
           (autoStep ? l.x * stride * 0.55 : input.x * 0.38) + s * 0.09,
         ),
         assist + 0.4,
@@ -557,19 +709,36 @@ export class Fighter {
             true,
           );
         }
-        if (input.jump && tick >= this.jumpAt && this.energy >= 16) {
+        if (
+          input.jump &&
+          !this.down &&
+          tick >= this.combat.stun &&
+          tick >= this.jumpAt &&
+          this.combat.spend(i, 16)
+        ) {
           this.jumpAt = tick + 48;
-          this.energy -= 16;
+
           for (const part of this.parts)
             part.applyImpulse(new V(0, part.mass() * 3.2, 0), true);
         }
       }
       this.reach[i] = input.grab ? this.reach[i] + 1 : 0;
-      if (weapon === "Fist" && input.grab && !punch && !this.held[i]) {
+      if (
+        weapon === "Fist" &&
+        input.grab &&
+        !punch &&
+        !this.held[i] &&
+        !this.down &&
+        tick >= this.combat.stun &&
+        !this.combat.exhausted &&
+        tick >= action.locked
+      ) {
         const near = this.a.bodies
           .filter(
             (b) =>
               b.isDynamic() &&
+              b.isEnabled() &&
+              this.a.shapes[b.userData as number].name !== "loot" &&
               b !== hand &&
               b !== elbow &&
               b !== arm &&
@@ -583,6 +752,8 @@ export class Fighter {
               pos(hand).distanceTo(pos(a)) - pos(hand).distanceTo(pos(b)),
           )[0];
         if (near) {
+          if (this.held[1 - i]?.body2().handle === near.handle)
+            this.combat.addSync(5);
           const offset = pos(hand)
             .sub(pos(near))
             .applyQuaternion(new Q().copy(near.rotation()).invert());
@@ -595,12 +766,64 @@ export class Fighter {
         }
       }
       const joint = this.held[i];
-      if (joint && (!input.grab || punch)) {
+      let escape = false;
+      if (joint) {
+        const grabbed = joint.body2(),
+          shape = this.a.shapes[grabbed.userData as number],
+          enemy = this.a.fighters[shape.team];
+        action.grip++;
+        escape =
+          !this.combat.spend(i, tune.gripDrain / 60) ||
+          this.down > 0 ||
+          tick < this.combat.stun;
+        if (enemy && enemy !== this) {
+          const j = shape.side === 1 ? 1 : 0,
+            def = enemy.inputs[j];
+          if (def.recover && def.grab && enemy.combat.spend(j, 8))
+            escape = true;
+          if (action.grip > 120) escape = true;
+          if (!escape) {
+            if (
+              shape.name === "hand" ||
+              shape.name === "arm" ||
+              shape.name === "elbow"
+            )
+              enemy.combat.sides[j].locked = tick + 3;
+            if (action.grip === 15) {
+              enemy.combat.sides[j].locked = tick + 15;
+              enemy.combat.sides[j].guard = false;
+              enemy.balance = Math.max(0, enemy.balance - 15);
+            }
+            if (input.z)
+              grabbed.applyImpulse(
+                forward
+                  .clone()
+                  .multiplyScalar(-input.z * (0.35 + this.energy / 150)),
+                true,
+              );
+            if (input.swap && action.grip >= 12) {
+              enemy.drop(j, false);
+              escape = true;
+            }
+          }
+        }
+      } else action.grip = 0;
+      if (joint && (!input.grab || punch || escape)) {
         const b = joint.body2();
         world.removeImpulseJoint(joint, true);
+        if (escape) action.locked = tick + 35;
         this.held[i] = null;
         b.applyImpulse(
-          forward.multiplyScalar(punch ? 18 : 5).add(new V(0, 5, 0)),
+          forward
+            .multiplyScalar(
+              escape
+                ? 0
+                : punch
+                  ? (this.held[1 - i] ? 28 : 18) *
+                    (this.combat.picks[i] === 4 ? 1.15 : 1)
+                  : 5,
+            )
+            .add(new V(0, 5, 0)),
           true,
         );
       }

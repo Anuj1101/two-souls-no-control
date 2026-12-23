@@ -24,6 +24,8 @@ export const limits = {
 };
 export const modes = ["Training", "Duo vs Duo", "Boss", "Campaign", "Vs CPU"];
 export const blank = () => ({
+  heavy: false,
+  swap: false,
   x: 0,
   z: 0,
   aim: 0,
@@ -44,12 +46,26 @@ export type Shape = {
   side: number;
 };
 export type Hit = {
+  kind?: "attack" | "accident" | "environment";
+  zone?: string;
+  effect?: string;
   p: number[];
   amount: number;
   source?: Weapon;
   self: boolean;
 };
 export type Frame = {
+  combat?: {
+    shared: number;
+    reserve: number[];
+    sync: number;
+    combo: number;
+    exhausted: boolean;
+    intent: string[];
+    weapons: Weapon[];
+    stun: number;
+  }[];
+  drops?: { index: number; weapon: Weapon; visible: boolean }[];
   stars: number;
   poses: number[][];
   stats: number[][];

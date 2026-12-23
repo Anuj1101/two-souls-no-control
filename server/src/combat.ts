@@ -1,3 +1,5 @@
+import { impact } from "./impact.ts";
+import type { Weapon } from "../../shared/model.ts";
 import { duel } from "./duel.ts";
 import { Arena, pos, vel } from "./physics.ts";
 import { campaign } from "./campaign.ts";
@@ -5,10 +7,15 @@ import { gear, type Frame } from "../../shared/model.ts";
 export class Match extends Arena {
   stars = 0;
   rightPunch = false;
-  last = new Map<number, number>();
+  last = new Map<string, number>();
   step() {
     if (this.result) return;
-    if (this.mode === "Campaign") campaign(this);
+    if (this.mode === "Campaign") {
+      const { heavy, swap } = this.fighters[0].inputs[1];
+      campaign(this);
+      if (this.rules.solo)
+        Object.assign(this.fighters[0].inputs[1], { heavy, swap });
+    }
     if (this.rules.solo && this.rightPunch) {
       const hand = this.fighters[0].inputs[1];
       hand.punch = true;
@@ -35,75 +42,48 @@ export class Match extends Arena {
     for (const f of this.fighters) if (f.hp) f.drive();
     const speeds = this.bodies.map(vel);
     this.world.step(this.queue);
+    // Copy transient Rapier events before changing equipment or joints.
+    const contacts: {
+      ids: number[];
+      weapons: (Weapon | undefined)[];
+      force: number;
+    }[] = [];
     this.queue.drainContactForceEvents((e) => {
-      const impulse = e.totalForceMagnitude() / 60;
-      if (impulse < 0.65) return;
-      const ids = [e.collider1(), e.collider2()].map(
+      const force = e.totalForceMagnitude() / 60;
+      if (force < 0.5) return;
+      const handles = [e.collider1(), e.collider2()];
+      const ids = handles.map(
         (h) => this.world.getCollider(h).parent()!.userData as number,
       );
-      const speed = speeds[ids[0]].distanceTo(speeds[ids[1]]);
-      for (const [victim, source] of [ids, [ids[1], ids[0]]]) {
-        const v = this.shapes[victim],
-          s = this.shapes[source],
-          f = this.fighters[v.team];
-        if (
-          !f ||
-          !f.hp ||
-          v.name === "ram" ||
-          this.tick - (this.last.get(v.team) ?? -30) < 17
-        )
-          continue;
-        const self = s.team === v.team,
-          env = s.team === -1;
-        if (!self && !env && speeds[source].length() < speeds[victim].length())
-          continue;
-        if (
-          env &&
-          (!this.rules.environment || v.name === "foot" || v.name === "hand")
-        )
-          continue;
-        if (self && !["hand", "foot", "elbow", "shin", "ram"].includes(s.name))
-          continue;
-        const limit = env ? 5.8 : self ? 4.6 : 2.2;
-        if (speed < limit) continue;
-        const guard = f.inputs.some((i) => i.guard);
-        const shield = f.inputs.some(
-          (i, k) => i.guard && f.loadout[k] === "Shield",
-        );
-        const sourceWeapon =
-          s.name === "ram" ||
-          (s.weapon &&
-            this.bodies[source].collider(0).handle !==
-              [e.collider1(), e.collider2()][ids.indexOf(source)])
-            ? s.weapon
-            : undefined;
-        const power = sourceWeapon ? gear[sourceWeapon].power : 1;
-        if (
-          v.weapon &&
-          v.weapon !== "Fist" &&
-          this.bodies[victim].collider(0).handle !==
-            [e.collider1(), e.collider2()][ids.indexOf(victim)]
-        )
-          continue;
-        const amount = Math.round(
-          Math.min(28, (speed - limit + 1) * Math.sqrt(impulse) * 1.6) *
-            (self ? this.rules.self : 1) *
-            power *
-            (shield ? 0.12 : guard ? 0.3 : 1) *
-            (v.name === "head" ? 1.6 : 1),
-        );
-        if (!amount) continue;
-        this.last.set(v.team, this.tick);
-        f.hp = Math.max(0, f.hp - amount);
-        f.balance = Math.max(0, f.balance - amount * 1.6);
-        this.hits.push({
-          p: pos(this.bodies[victim]).toArray(),
-          amount,
-          self,
-          source: sourceWeapon,
-        });
-      }
+      contacts.push({
+        ids,
+        force,
+        weapons: ids.map((id, k) =>
+          this.shapes[id].name === "ram" ||
+          this.shapes[id].name === "loot" ||
+          this.bodies[id].collider(0).handle !== handles[k]
+            ? this.shapes[id].weapon
+            : undefined,
+        ),
+      });
     });
+    contacts.sort(
+      (a, b) =>
+        Number(b.weapons.includes("Shield")) -
+          Number(a.weapons.includes("Shield")) || b.force - a.force,
+    );
+    for (const { ids, force, weapons } of contacts)
+      for (const k of [0, 1])
+        impact(
+          this,
+          this.last,
+          ids[k],
+          ids[1 - k],
+          speeds,
+          force,
+          weapons[k],
+          weapons[1 - k],
+        );
     this.tick++;
     for (const f of this.fighters) if (pos(f.chest).y < -2) f.hp = 0;
     if (this.mode === "Campaign") {
@@ -145,6 +125,12 @@ export class Match extends Arena {
   frame(): Frame {
     return {
       stars: this.stars,
+      combat: this.fighters.map((f) => f.combat.snapshot(f)),
+      drops: this.loot.map((b) => ({
+        index: b.userData as number,
+        weapon: this.shapes[b.userData as number].weapon!,
+        visible: b.isEnabled(),
+      })),
       poses: this.bodies.map((b) => {
         const p = b.translation(),
           q = b.rotation();

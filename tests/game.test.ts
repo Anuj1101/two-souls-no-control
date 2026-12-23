@@ -102,6 +102,8 @@ test("jump, guard, kick, grab a loose crate and throw", () => {
   run(1);
   assert.equal(f.held[0]?.body2().handle, box.handle);
   l.punch = true;
+  run(3);
+  assert.ok(f.held[0]);
   run(1);
   assert.equal(f.held[0], null);
   assert.ok(box.linvel().z < 0);

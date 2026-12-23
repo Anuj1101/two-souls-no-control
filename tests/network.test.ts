@@ -48,15 +48,19 @@ test(
       const [n] = await next(s, "seat");
       assert.equal(n, i);
     }
-    const changed = all.map(s=>next(s,"room",r=>r.picks[2]===5));
-    all[2].emit("pick",999);all[2].emit("pick",5,0);
-    for(const [r] of await Promise.all(changed))assert.deepEqual(r.picks,[0,1,5,3]);
+    const changed = all.map((s) => next(s, "room", (r) => r.picks[2] === 5));
+    all[2].emit("pick", 999);
+    all[2].emit("pick", 5, 0);
+    for (const [r] of await Promise.all(changed))
+      assert.deepEqual(r.picks, [0, 1, 5, 3]);
     const scenes = all.map((s) => next(s, "scene"));
     all.forEach((s) => s.emit("ready"));
     await Promise.all(scenes);
     const first = all.map((s) => next(s, "frame"));
     a.emit("input", { punch: true, x: 200, health: 10000 }, { kick: true });
     const frames = await Promise.all(first);
+    assert.equal(frames[0][0].combat.length, 2);
+    assert.equal(frames[0][0].combat[0].reserve.length, 2);
     for (const [f] of frames) assert.deepEqual(f, frames[0][0]);
     const end = all.map((s) => next(s, "frame", (f: Frame) => !!f.result));
     const results = await Promise.all(end);

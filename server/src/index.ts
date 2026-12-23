@@ -1,3 +1,4 @@
+import { pair } from "../../shared/roster.ts";
 import { validPick } from "../../shared/roster.ts";
 import express from "express";
 import { createServer } from "node:http";
@@ -70,6 +71,9 @@ class Table {
       this.data.rules.level++;
     this.game?.close();
     this.game = new Match(this.data.mode, this.data.rules);
+    this.game.fighters.forEach(
+      (f) => (f.combat.picks = pair(this.data, f.team)),
+    );
     this.start = Date.now() + 3000;
     this.sent = false;
     this.update();

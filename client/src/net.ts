@@ -82,11 +82,13 @@ export const actions = [
   "Aim right",
   "Aim up",
   "Aim down",
+  "Charge",
+  "Drop / pick up",
 ];
 export const initial = [
-  "KeyW KeyS KeyA KeyD Mouse0 KeyF Mouse2 Space ShiftLeft KeyR KeyQ KeyE KeyT KeyG",
-  "KeyW KeyS KeyA KeyD KeyF KeyG KeyH Space ShiftLeft KeyR KeyQ KeyE KeyT KeyB",
-  "ArrowUp ArrowDown ArrowLeft ArrowRight KeyJ KeyK KeyL Enter ShiftRight KeyP KeyU KeyO KeyI KeyM",
+  "KeyW KeyS KeyA KeyD Mouse0 KeyF Mouse2 Space ShiftLeft KeyR KeyQ KeyE KeyT KeyG KeyC KeyX",
+  "KeyW KeyS KeyA KeyD KeyF KeyG KeyH Space ShiftLeft KeyR KeyQ KeyE KeyT KeyB KeyC KeyX",
+  "ArrowUp ArrowDown ArrowLeft ArrowRight KeyJ KeyK KeyL Enter ShiftRight KeyP KeyU KeyO KeyI KeyM KeyN Period",
 ].map((s) => s.split(" "));
 let flushStrike: (() => void) | undefined;
 const held = [false, false],
@@ -156,6 +158,8 @@ export function controls(keys: string[][]) {
       jump: k[7],
       guard: k[8],
       recover: k[9],
+      heavy: k[14],
+      swap: k[15],
       aim: +k[10] - +k[11] || (!n ? x : 0),
       lift: +k[12] - +k[13] || (!n ? y : 0),
     };
@@ -169,6 +173,10 @@ export function controls(keys: string[][]) {
         ? blank()
         : read(2)
       : undefined;
+    if (room.rules.solo && other) {
+      other.heavy = pressed.has("KeyN");
+      other.swap = pressed.has("Period");
+    }
     for (const side of [0, 1]) {
       const cmd = room.local
         ? side === 0
@@ -179,8 +187,8 @@ export function controls(keys: string[][]) {
           : undefined;
       if (cmd && (held[side] || until[side] > performance.now())) {
         cmd.punch = true;
-        cmd.aim = side ? 0.28 : -0.28;
-        cmd.lift = 0.08;
+        cmd.aim = cmd.x || (side ? 0.28 : -0.28);
+        cmd.lift = cmd.z < 0 ? 0.65 : 0.08;
       }
     }
     (urgent ? socket : socket.volatile).emit("input", first, other);

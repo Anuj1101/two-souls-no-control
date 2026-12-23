@@ -58,7 +58,7 @@ function Part({
       </>
     );
   const color = side < 0 ? blue : red;
-  if (team < 0) {
+  if (team < 0 && name !== "loot") {
     const paint: Record<string, string> = {
       floor: "#313c59",
       rail: "#576993",
@@ -78,13 +78,15 @@ function Part({
   }
   return (
     <>
-      <Anatomy
-        name={name}
-        side={side}
-        team={team}
-        left={ids[0]}
-        right={ids[1]}
-      />
+      {name !== "loot" && (
+        <Anatomy
+          name={name}
+          side={side}
+          team={team}
+          left={ids[0]}
+          right={ids[1]}
+        />
+      )}
       {weapon === "Sword" && (
         <>
           <Box size={[0.115, 0.64, 0.08]} p={[0, -0.46, 0]} color="#cbfbff" />
@@ -164,6 +166,7 @@ function Hero({ ids }: { ids: number[] }) {
   );
 }
 function World() {
+  const kits = useGame((s) => s.frame?.combat);
   const room = useGame((s) => s.room)!;
   const shapes = useGame((s) => s.shapes),
     seat = useGame((s) => s.seat);
@@ -181,6 +184,10 @@ function World() {
       g.visible =
         shapes[i].team < 0 ||
         useGame.getState().frame?.stats[shapes[i].team]?.[0] !== 0;
+      if (shapes[i].name === "loot")
+        g.visible = !!useGame
+          .getState()
+          .frame?.drops?.find((d) => d.index === i)?.visible;
       g.position.fromArray(a).lerp(new Vector3().fromArray(b), alpha);
       g.quaternion
         .fromArray(a, 3)
@@ -216,7 +223,22 @@ function World() {
       <group ref={list}>
         {shapes.map((s, i) => (
           <group key={i}>
-            <Part {...s} ids={s.team >= 0 ? pair(room, s.team) : undefined} />
+            <group
+              position-y={
+                s.name === "loot" ? (s.weapon === "Shield" ? 0.2 : 0.44) : 0
+              }
+            >
+              <Part
+                {...s}
+                weapon={
+                  s.name === "hand"
+                    ? (kits?.[s.team]?.weapons[s.side === 1 ? 1 : 0] ??
+                      s.weapon)
+                    : s.weapon
+                }
+                ids={s.team >= 0 ? pair(room, s.team) : undefined}
+              />
+            </group>
           </group>
         ))}
       </group>
@@ -275,7 +297,10 @@ function Effects() {
         .project(camera);
       label.style.left = (point.x + 1) * 50 + "%";
       label.style.top = (1 - point.y) * 50 + "%";
-      label.innerText = (b.hit.self ? "SELF " : "") + "−" + b.hit.amount;
+      label.innerText =
+        (b.hit.effect ||
+          (b.hit.self ? "SELF" : b.hit.zone?.toUpperCase() || "")) +
+        (b.hit.amount ? " −" + b.hit.amount : "");
     });
   });
   return (

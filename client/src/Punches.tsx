@@ -1,13 +1,14 @@
 import { useEffect } from "react";
-import { strike, releaseStrikes } from "./net";
+import { useGame, strike, releaseStrikes } from "./net";
 import type { Room } from "../../shared/model";
 export function Punches({ room, seat }: { room: Room; seat: number }) {
+  const weapons = useGame((s) => s.frame?.combat?.[seat >> 1]?.weapons);
   useEffect(() => releaseStrikes, []);
   return (
     <div className="punches">
       {[0, 1].map((i) => {
         if (!room.local && seat % 2 !== i) return null;
-        const weapon = i ? room.rules.right : room.rules.left;
+        const weapon = weapons?.[i] ?? (i ? room.rules.right : room.rules.left);
         const side = i ? "Right" : "Left";
         const action =
           weapon === "Fist"
