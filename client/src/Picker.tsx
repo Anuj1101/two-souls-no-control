@@ -1,14 +1,18 @@
+import { stance } from "../../shared/stance";
+import type { Weapon } from "../../shared/model";
 import { useState } from "react";
 import { styles } from "../../shared/model";
 import { roster } from "../../shared/roster";
 import { Scene } from "./Lazy";
 export function Picker({
   ids,
+  kit,
   change,
   seat,
   locked = false,
 }: {
   ids: number[];
+  kit: Weapon[];
   change: (side: number, id: number) => void;
   seat?: number;
   locked?: boolean;
@@ -18,7 +22,7 @@ export function Picker({
   return (
     <section className="picker">
       <div className="preview">
-        <Scene play={false} ids={ids} />
+        <Scene play={false} ids={ids} kit={kit} />
       </div>
       <div>
         <small>
@@ -53,6 +57,13 @@ export function Picker({
               {c.name}
             </button>
           ))}
+        </div>
+        <div className="mt-2 text-xs">
+          {[
+            ...new Set(
+              kit.map((w, i) => stance(w, kit[1 - i], i ? 1 : -1).name),
+            ),
+          ].join(" · ")}
         </div>
         <details>
           <summary>Compare fighting styles</summary>

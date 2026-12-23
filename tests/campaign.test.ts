@@ -88,3 +88,38 @@ test("solo walks left-right-left with one supporting foot, then stops", () => {
   assert.ok(hero.legs.every((b) => b.translation().y < 0.12));
   m.close();
 });
+
+test("All 17 loadouts settle without damage, with planted feet and appropriate weapon angles", () => {
+  for (const left of weapons)
+    for (const right of weapons) {
+      if ((left === "Ram") !== (right === "Ram")) continue;
+      const m = new Match("Training", { ...defaults, left, right });
+      const f = m.fighters[0];
+      for (let tick = 0; tick < 240; tick++) m.step();
+      const label = left + " / " + right;
+      assert.equal(f.hp, f.maxHp, label);
+      const chest = f.chest.translation();
+      const [a, b] = f.legs.map((foot) => foot.translation());
+      assert.ok(
+        Math.abs(chest.z - 1.8) < 0.3 &&
+          b.x - a.x > 0.36 &&
+          Math.abs(a.z - b.z) > 0.1,
+        label,
+      );
+      for (const [i, hand] of f.hands.entries()) {
+        const p = hand.translation(),
+          w = f.loadout[i];
+        const q = hand.rotation();
+        const up = 2 * (q.x * q.x + q.z * q.z) - 1;
+        const reach = chest.z - p.z;
+        assert.ok(p.y > chest.y - 0.18 && reach > 0.2, label);
+        if (w === "Fist") assert.ok(p.y > chest.y + 0.14, label);
+        if (w === "Sword") assert.ok(up > 0.4 && reach > 0.5, label);
+        if (w === "Hammer")
+          assert.ok(up > 0.8 && Math.abs(p.x - chest.x) > 0.4, label);
+        if (w === "Shield" || w === "Ram")
+          assert.ok(Math.abs(up) < 0.35 && reach > 0.5, label);
+      }
+      m.close();
+    }
+});

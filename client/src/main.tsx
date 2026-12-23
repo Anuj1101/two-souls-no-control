@@ -186,7 +186,13 @@ function App() {
                       </select>
                     </label>
                   )}
-                  {mode !== modes[1] && <Picker ids={picks} change={pick} />}
+                  {mode !== modes[1] && (
+                    <Picker
+                      kit={[rules.left, rules.right]}
+                      ids={picks}
+                      change={pick}
+                    />
+                  )}
                   {mode === "Campaign" && (
                     <>
                       <div className="grid grid-cols-2 gap-1">
@@ -457,6 +463,7 @@ function App() {
             {room.rules.left} / {room.rules.right}
           </p>
           <Picker
+            kit={[room.rules.left, room.rules.right]}
             ids={pair(room, seat >> 1)}
             seat={seat % 2}
             locked={room.ready[seat]}
@@ -656,7 +663,7 @@ function App() {
           ) : null}
         </div>
       )}
-      <span className="game-version">v1.0.2</span>
+      <span className="game-version">v1.0.3</span>
     </main>
   );
 }

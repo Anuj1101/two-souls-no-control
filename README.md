@@ -127,3 +127,7 @@ Vs CPU offers Balanced, Tactical, Defensive and Aggressive profiles. The AI reac
 ## Sound
 
 Click or tap to start audio. Open Sound in the menu, lobby or arena to mute or adjust music and effects separately. Settings persist in this browser. The 32-second instrumental loop plays more quietly outside combat. Local pause and hidden tabs suspend audio.
+
+## Weapon stances
+
+The loadout preview shows the selected guard. Each arm follows its equipped weapon. Fists use a staggered boxing guard, swords point up and forward, hammers rest by the shoulder, shields cover the torso and the ram braces across both hands. The stance changes when gear is dropped or picked up. Hold Guard to actively block or parry. A ready pose alone does not spend guard stamina.

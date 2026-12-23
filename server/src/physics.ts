@@ -1,3 +1,4 @@
+import { stance } from "../../shared/stance.ts";
 import { Actions, tune, phase as attackPhase } from "./actions.ts";
 import R from "@dimforge/rapier3d-compat";
 import { Vector3 as V, Quaternion as Q, Euler } from "three";
@@ -477,7 +478,18 @@ export class Fighter {
         true,
       );
     }
-    for (const b of this.parts.slice(0, 3)) servo(b, rot, assist);
+    const ready = !this.down && tick >= this.combat.stun && !recover;
+    const settled =
+      ready &&
+      this.inputs.every((c) => !c.x && !c.z && !c.jump && !c.kick && !c.grab);
+    const breath = Math.sin(tick * 0.055 + this.team) * 0.025;
+    const guards = this.loadout.map((w, i) =>
+      stance(w, this.loadout[1 - i], i ? 1 : -1),
+    );
+    const tilt = settled ? Math.max(...guards.map((g) => g.lean)) : 0;
+    servo(this.pelvis, rot, assist);
+    servo(this.chest, tilt ? target(-tilt + breath * 0.3) : rot, assist);
+    servo(this.parts[2], tilt ? target(-0.045) : rot, assist);
     const tandem =
       this.loadout[0] === "Ram" &&
       this.energy >= 26 &&
@@ -592,51 +604,129 @@ export class Fighter {
             forward.clone().multiplyScalar(force),
             true,
           );
+          if (settled && punch)
+            this.pelvis.applyImpulse(
+              forward.clone().multiplyScalar(-force * 0.58),
+              true,
+            );
           if (action.name === "flying")
             this.pelvis.applyImpulse(forward.clone().multiplyScalar(12), true);
           if (action.heavy) this.balance = Math.max(0, this.balance - 4);
         }
       }
-      const pitch = wind
-        ? -0.32
-        : guard
-          ? 1
-          : punch || input.grab
-            ? 1.56 + action.lift * 0.7
-            : 0.32 + input.lift * 0.64;
-      servo(
-        arm,
-        target(
-          pitch,
-          0.13 * s + (punch && hook ? -s * 0.36 : 0),
-          active ? action.axis : input.aim,
-        ),
-        1.3,
-      );
-      servo(
-        elbow,
-        target(
-          guard ? 2.72 : punch ? pitch : pitch + 0.68,
-          guard ? -s * 0.48 : 0,
-          input.aim,
-        ),
-        1.35,
-      );
-      servo(
-        hand,
-        target(
-          weapon === "Fist"
-            ? pitch
-            : guard
-              ? 1.55
-              : punch
-                ? pitch
-                : 1.12 + input.lift * 0.58,
-          0,
-          input.aim,
-        ),
-        weapon === "Fist" ? 1 : 1.6,
-      );
+      const pose = !input.swap
+        ? guards[i]
+        : stance(weapon, this.loadout[1 - i], s);
+      const bend = settled ? pose.bend : 0;
+      const lead =
+        this.loadout[1] === "Shield" && this.loadout[0] !== "Shield" ? s : -s;
+      if (ready && !punch && !input.grab && !this.held[i]) {
+        const draw =
+          wind && !action.kick && !action.charging
+            ? 1
+            : action.charging
+              ? 1.2
+              : 0;
+        const raised = weapon === "Hammer" || weapon === "Sword";
+        const width = guard ? 0.24 : pose.width + draw * (raised ? 0.14 : 0.05);
+        const height = guard
+          ? 0.33
+          : pose.height + draw * (raised ? 0.19 : -0.055);
+        const reach = guard ? 0.56 : pose.reach - draw * (raised ? 0.23 : 0.15);
+        // Support the weapon against gravity without pulling the fighter forward.
+        const offset = new V(
+          s * width,
+          (height + 0.68) * Math.min(1, tick / 32) -
+            0.68 +
+            breath +
+            input.lift * 0.22,
+          -reach * Math.min(1, tick / 14),
+        ).applyQuaternion(rot);
+        const correction = offset
+          .add(top)
+          .sub(pos(hand))
+          .multiplyScalar(2.7)
+          .addScaledVector(vel(this.chest).sub(vel(hand)), 0.43)
+          .clampLength(0, 0.68);
+        hand.applyImpulse(correction, true);
+        this.chest.applyImpulse(correction.negate(), true);
+        servo(
+          arm,
+          target(
+            (guard ? 1 : pose.arm) * Math.min(1, tick / 14) +
+              breath +
+              input.lift * 0.28,
+            pose.spread,
+            input.aim * 0.5,
+          ),
+          1.3,
+        );
+        servo(
+          elbow,
+          target(
+            (guard ? 2.72 : pose.elbow) * Math.min(1, tick / 26) +
+              input.lift * 0.32,
+            pose.tuck,
+            input.aim * 0.6,
+          ),
+          1.35,
+        );
+        servo(
+          hand,
+          target(
+            (guard && weapon === "Shield"
+              ? 1.57
+              : pose.wrist + (raised ? 0.42 : 0) * draw) *
+              Math.min(1, tick / 30) +
+              breath +
+              input.lift * 0.46,
+            pose.tuck * 0.35,
+            input.aim,
+          ),
+          weapon === "Fist" ? 1 : 1.6,
+        );
+      } else {
+        const pitch = wind
+          ? -0.32
+          : guard
+            ? 1
+            : punch || input.grab
+              ? 1.56 + action.lift * 0.7
+              : 0.32 + input.lift * 0.64;
+        servo(
+          arm,
+          target(
+            pitch,
+            0.13 * s + (punch && hook ? -s * 0.36 : 0),
+            active ? action.axis : input.aim,
+          ),
+          1.3,
+        );
+        servo(
+          elbow,
+          target(
+            guard ? 2.72 : punch ? pitch : pitch + 0.68,
+            guard ? -s * 0.48 : 0,
+            input.aim,
+          ),
+          1.35,
+        );
+        servo(
+          hand,
+          target(
+            weapon === "Fist"
+              ? pitch
+              : guard
+                ? 1.55
+                : punch
+                  ? pitch
+                  : 1.12 + input.lift * 0.58,
+            0,
+            input.aim,
+          ),
+          weapon === "Fist" ? 1 : 1.6,
+        );
+      }
       const swing = walking && i === this.swingFoot;
       const lift = swing ? Math.sin(Math.PI * phase) : 0;
       const stride = walking ? (swing ? phase - 0.5 : 0.5 - phase) : 0;
@@ -650,21 +740,38 @@ export class Fighter {
             ? action.name === "low kick" || action.name === "sweep"
               ? 0.84
               : 1.6
-            : step + (autoStep ? lift * 0.65 : -input.z * 0.28),
-          (autoStep ? l.x * stride * 0.55 : input.x * 0.38) + s * 0.09,
+            : bend * (1 + lead * 0.65) +
+                step +
+                (autoStep ? lift * 0.65 : -input.z * 0.28),
+          (autoStep ? l.x * stride * 0.55 : input.x * 0.38) +
+            s * (0.09 + bend * 0.48),
         ),
         assist + 0.4,
       );
       servo(
         shin,
         target(
-          kick ? 1.35 : step - 0.14 - lift * 0.52,
+          kick ? 1.35 : step - 0.14 - bend * (1 - lead * 0.65) - lift * 0.52,
           autoStep ? l.x * stride * 0.55 : input.x * 0.18,
         ),
         assist + 0.4,
       );
       servo(foot, rot, assist);
       if (!this.down && ground && ground.timeOfImpact < 2.2) {
+        if (settled && bend) {
+          const stanceFoot = new V(
+            s * (0.23 + bend * 0.4),
+            0,
+            -lead * (0.11 + bend * 0.38),
+          )
+            .applyQuaternion(rot)
+            .add(pos(this.pelvis))
+            .sub(pos(foot));
+          stanceFoot.y = 0;
+          const brace = stanceFoot.multiplyScalar(1.3).clampLength(0, 0.26);
+          foot.applyImpulse(brace, true);
+          this.pelvis.applyImpulse(brace.negate(), true);
+        }
         if (walking) {
           // Brake the stance foot against the floor and lift only the leading knee.
           const v = vel(foot);
@@ -683,7 +790,9 @@ export class Fighter {
               v.y
             : -1.65;
           foot.applyImpulse(
-            impulse.multiplyScalar(0.65).clampLength(0, 3),
+            impulse
+              .multiplyScalar(swing ? 0.65 : 1.05)
+              .clampLength(0, swing ? 3 : 4),
             true,
           );
           if (!swing) {
