@@ -67,6 +67,8 @@ class Table {
   requests = new Map<number, number>();
   buffered = new Map<number, Input>();
   update() {
+    if (!this.data.seats[this.data.host])
+      this.data.host = this.data.seats.findIndex(Boolean);
     this.data.swaps = this.data.seats.map((_, i) => this.requests.get(i) ?? -1);
     this.data.expires = this.data.seats.map((id, i) =>
       !id && this.tokens[i] ? this.seen[i] + 30000 : 0,
@@ -250,6 +252,8 @@ io.on("connection", (s: Socket) => {
       const table = t,
         old = seat,
         d = t.data;
+      if (d.host === old) d.host = n;
+      else if (d.host === n) d.host = old;
       [d.picks[n], d.picks[old]] = [d.picks[old], d.picks[n]];
       d.ready.fill(false);
       occupant.data.sit(table, old, false);
@@ -258,6 +262,7 @@ io.on("connection", (s: Socket) => {
     }
     if (t.tokens[n]) return;
     const d = t.data;
+    if (d.host === seat) d.host = n;
     d.seats[seat] = "";
     t.tokens[seat] = "";
     d.ready[seat] = false;
@@ -277,12 +282,28 @@ io.on("connection", (s: Socket) => {
     t.data.picks[seat] = id;
     t.update();
   });
+  s.on("fillAI", (enabled) => {
+    if (
+      !t ||
+      t.game ||
+      t.data.local ||
+      seat !== t.data.host ||
+      typeof enabled !== "boolean" ||
+      enabled === !!t.data.fillAI
+    )
+      return;
+    t.data.fillAI = enabled;
+    t.data.ready.fill(false);
+    t.update();
+  });
   s.on("ready", () => {
     if (!t || t.data.local || (t.game && !t.game.result)) return;
     const d = t.data;
     d.ready[seat] = !d.ready[seat];
     if (
-      d.ready.every((ready, i) => ready || (!d.seats[i] && !!t?.game?.result))
+      d.ready.every(
+        (ready, i) => ready || (!d.seats[i] && (d.fillAI || !!t?.game?.result)),
+      )
     ) {
       d.ready.fill(false);
       t.launch();
@@ -387,6 +408,11 @@ setInterval(() => {
                 near &&
                 !cmd.punch &&
                 opponent.combat.sides.some((s) => s.impact > g.tick);
+            }
+            if (d.seats[i ^ 1]) {
+              cmd.finish = mate.finish;
+              if (f.loadout[side] === "Ram") cmd.punch = mate.punch;
+              if (cmd.finish) cmd.guard = false;
             }
             f.inputs[side] = cmd;
           }

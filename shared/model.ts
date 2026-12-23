@@ -92,6 +92,7 @@ export type Frame = {
 export type Room = {
   swaps?: number[];
   paused?: boolean;
+  fillAI?: boolean;
   queue?: boolean;
   expires?: number[];
   picks: number[];

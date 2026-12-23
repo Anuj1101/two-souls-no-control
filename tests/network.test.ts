@@ -199,3 +199,45 @@ test(
     assert.ok(before.time - after.time < 0.35);
   },
 );
+test(
+  "AI fill is host-only, respects readiness and allows human takeover",
+  { timeout: 15000 },
+  async (t) => {
+    const server = spawn(
+      process.execPath,
+      ["--import", "tsx", "server/src/index.ts"],
+      { env: { ...process.env, PORT: "3303" } },
+    );
+    const open = () => io("http://127.0.0.1:3303", { forceNew: true });
+    const a = open(),
+      b = open(),
+      c = open();
+    t.after(() => {
+      for (const s of [a, b, c]) s.disconnect();
+      server.kill();
+    });
+    await next(a, "connect");
+    a.emit("create", "Duo vs Duo", false, {});
+    const [, , code] = await next(a, "seat");
+    b.emit("join", code);
+    await next(b, "seat");
+    b.emit("fillAI", true);
+    b.emit("ready");
+    const [room] = await next(a, "room", (r) => r.ready[1]);
+    assert.ok(!room.fillAI);
+    a.emit("fillAI", true);
+    const [changed] = await next(a, "room", (r) => r.fillAI);
+    assert.ok(!changed.ready.some(Boolean));
+    a.emit("ready");
+    await next(a, "room", (r) => r.ready[0]);
+    b.emit("ready");
+    await next(a, "scene");
+    await next(a, "frame", (f) =>
+      f.combat[1].intent.some((v: string) => v === "moving forward"),
+    );
+    c.emit("join", code);
+    assert.equal((await next(c, "seat"))[0], 2);
+    c.emit("input", { guard: true });
+    await next(a, "frame", (f) => f.combat[1].intent[0] === "guard");
+  },
+);

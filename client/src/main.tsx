@@ -460,11 +460,38 @@ function App() {
             locked={room.ready[seat]}
             change={(_, id) => socket.emit("pick", id)}
           />
+          {room.seats.some((id) => !id) && (
+            <div className="my-3">
+              {room.host === seat ? (
+                <button
+                  className={room.fillAI ? "selected" : ""}
+                  aria-pressed={!!room.fillAI}
+                  onClick={() => socket.emit("fillAI", !room.fillAI)}
+                >
+                  Fill with AI{room.fillAI ? " ✓" : ""}
+                </button>
+              ) : (
+                <small>
+                  {room.fillAI
+                    ? "AI fill enabled"
+                    : "Waiting for players · Host can fill with AI"}
+                </small>
+              )}
+              {room.fillAI && (
+                <div className="text-sm mt-2">
+                  AI takes empty seats when everyone is ready. Friends can join
+                  by code during the fight.
+                </div>
+              )}
+            </div>
+          )}
           {room.seats.map((id, i) => (
             <label key={i}>
               <b className={i % 2 ? "red" : "blue"}>
                 {role(i)} {id && roster[room.picks?.[i] ?? i].name}{" "}
-                {seat === i ? "· YOU" : ""}
+                {seat === i ? "· YOU" : ""}{" "}
+                {room.host === i && id ? " · HOST" : ""}
+                {!id && room.fillAI ? " · AI" : ""}
               </b>
               {!id ? (
                 (room.expires?.[i] ?? 0) > now ? (
@@ -498,7 +525,15 @@ function App() {
             guard · Space jump · R recover
           </p>
           <button className="primary" onClick={ready}>
-            {room.ready[seat] ? "Cancel ready" : "Ready"}
+            {room.ready[seat]
+              ? "Cancel ready"
+              : room.fillAI &&
+                  room.seats.every(
+                    (id, i) => !id || i === seat || room.ready[i],
+                  ) &&
+                  room.seats.some((id) => !id)
+                ? "Start with AI"
+                : "Ready"}
           </button>
         </section>
       ) : (
@@ -618,7 +653,7 @@ function App() {
           ) : null}
         </div>
       )}
-      <span className="game-version">v1.0.0</span>
+      <span className="game-version">v1.0.1</span>
     </main>
   );
 }
