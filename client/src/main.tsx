@@ -1,3 +1,4 @@
+import { Mixer } from "./Mixer";
 import { Punches } from "./Punches";
 import { Picker } from "./Picker";
 import { pair, roster, validPick } from "../../shared/roster";
@@ -93,7 +94,7 @@ function App() {
         <div className="shell">
           <header>
             <b>◩ &nbsp; SOUL LAB</b>
-            <span>01 &nbsp; / &nbsp; COMBAT SANDBOX</span>
+            <Mixer />
           </header>
           {!tab ? (
             <section className="home">
@@ -449,6 +450,7 @@ function App() {
             {room.queue ? "Public queue · " : ""}
             {room.mode} · Room code
           </small>
+          <Mixer />
           <h2>{room.code}</h2>
           <p>
             {room.mode === "Campaign" && levels[room.rules.level - 1] + " · "}
@@ -593,6 +595,7 @@ function App() {
             </>
           )}
           <div className="hint">
+            <Mixer />
             <span>
               {room.rules.solo
                 ? [
@@ -653,7 +656,7 @@ function App() {
           ) : null}
         </div>
       )}
-      <span className="game-version">v1.0.1</span>
+      <span className="game-version">v1.0.2</span>
     </main>
   );
 }

@@ -1,3 +1,5 @@
+import { audioState, combatAudio } from "./audio";
+export { sound } from "./audio";
 import { create } from "zustand";
 import { io } from "socket.io-client";
 import { blank, type Room, type Frame, type Shape } from "../../shared/model";
@@ -44,30 +46,17 @@ socket.on("scene", (shapes, ms, frame) => {
   stream.at = performance.now();
   set({ shapes, frame, until: Date.now() + ms });
 });
-export let audio: AudioContext | undefined;
-export function sound() {
-  audio ??= new AudioContext();
-  audio.resume();
-}
+useGame.subscribe(({ room, frame, error }) =>
+  audioState(!!room?.paused || !!error, !!frame && !frame.result),
+);
 socket.on("frame", (frame: Frame) => {
   const t = performance.now();
   stream.delay = Math.max(15, Math.min(150, t - stream.at));
   stream.at = t;
   stream.from = stream.to;
   stream.to = frame.poses;
+  combatAudio(frame, useGame.getState().frame);
   set({ frame });
-  if (audio && frame.hits.length) {
-    const o = audio.createOscillator(),
-      g = audio.createGain(),
-      n = audio.currentTime;
-    o.frequency.value = 175;
-    o.frequency.exponentialRampToValueAtTime(40, n + 0.13);
-    g.gain.value = 0.16;
-    g.gain.exponentialRampToValueAtTime(0.001, n + 0.14);
-    o.connect(g).connect(audio.destination);
-    o.start();
-    o.stop(n + 0.15);
-  }
 });
 export const actions = [
   "Forward",
@@ -131,7 +120,7 @@ export function releaseStrikes() {
   until.fill(0);
 }
 const onControl = (e: MouseEvent) =>
-  e.target instanceof Element && !!e.target.closest("button");
+  e.target instanceof Element && !!e.target.closest("button, .mixer");
 export function controls(keys: string[][]) {
   const pressed = new Set<string>();
   let x = 0,

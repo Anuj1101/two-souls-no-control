@@ -611,3 +611,71 @@ summary {
     display: none;
   }
 }
+.mixer {
+  display: inline-block;
+  position: relative;
+  margin: 0 6px;
+  vertical-align: middle;
+  letter-spacing: 0;
+  font: bold 12px monospace;
+  text-transform: uppercase;
+  text-align: left;
+  white-space: normal;
+}
+.mixer summary {
+  list-style: none;
+  border: 1px solid #606b8d;
+  background: #171e34;
+  padding: 7px 10px;
+  border-radius: 7px;
+}
+.mixer > div {
+  position: absolute;
+  z-index: 12;
+  right: 0;
+  top: calc(100% + 8px);
+  width: 210px;
+  padding: 12px;
+  background: #10172b;
+  border: 1px solid #556080;
+  border-radius: 12px;
+  box-shadow: 0 10px 34px #0008;
+}
+.mixer label {
+  display: block;
+  margin: 10px 0 0;
+  color: #e5ebff;
+}
+.mixer input[type="range"] {
+  width: 100%;
+  padding: 0;
+  margin: 5px 0;
+  display: block;
+  touch-action: none;
+}
+.mixer button {
+  padding: 7px 10px;
+  font-size: 12px;
+  width: 100%;
+}
+.panel .mixer > div,
+.hint .mixer > div {
+  left: 0;
+  right: auto;
+}
+.hint .mixer > div {
+  top: auto;
+  bottom: calc(100% + 10px);
+}
+.hint:has(.mixer[open]) {
+  z-index: 9;
+}
+@media (max-width: 760px) {
+  .hint .mixer > div {
+    left: -10px;
+  }
+  .hint .mixer summary {
+    font-size: 10px;
+  }
+}
+.mixer[open] { z-index: 10; }

@@ -123,3 +123,7 @@ In local Training, follow eight on-screen tasks. On touchscreens use the stick a
 Quick match joins the first available public four-seat lobby. Private rooms still accept a room code. Take an open seat or request a swap and wait for the other player to accept. Everyone must ready up to start. A 30-second reservation protects disconnected players, then a replacement can join by code. Leaving explicitly releases a seat immediately. Teammate calls are private to the other half of the same fighter.
 
 Vs CPU offers Balanced, Tactical, Defensive and Aggressive profiles. The AI reacts to recent attacks and can use nearby gear or crates. It does not plan multi-step paths. Accuracy counts landed melee attacks per committed limb, excluding blocked hits. Damage includes projectile and collision damage and is capped by remaining HP. Graphics presets are in Play → Match settings. The menu preview and match share the dynamically imported 3D renderer.
+
+## Sound
+
+Click or tap to start audio. Open Sound in the menu, lobby or arena to mute or adjust music and effects separately. Settings persist in this browser. The 32-second instrumental loop plays more quietly outside combat. Local pause and hidden tabs suspend audio.
