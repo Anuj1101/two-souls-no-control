@@ -16,13 +16,17 @@ export function validPick(id: unknown): id is number {
   );
 }
 export function pair(room: Room, team: number) {
+  if (room.rules.solo && team === 0) {
+    const id = validPick(room.picks?.[0]) ? room.picks[0] : 0;
+    return [id, id];
+  }
   if (team === 1 && room.mode === "Vs CPU") {
     const id = [2, 3, 5][room.rules.difficulty];
     return [id, id];
   }
   if (team > 0 && room.mode !== "Duo vs Duo") {
     const level = room.mode === "Boss" ? 10 : room.rules.level;
-    if (level === 9) return pairForSeats(room, 0);
+    if (level === 9) return pair(room, 0);
     const id = [0, 0, 3, 1, 4, 2, 5, 3, team === 1 ? 1 : 4, 0, 5][level];
     return [id, id];
   }

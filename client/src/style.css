@@ -1539,3 +1539,119 @@ select:focus-visible {
     padding: 5px;
   }
 }
+
+/* Only the selected player model is shown until the user opens selection. */
+.compact-choice {
+  border: 1px solid #3e4a67;
+  padding: 10px 12px;
+  border-radius: 9px;
+  font-size: 14px;
+  background: #182235;
+  gap: 12px;
+}
+.compact-choice select {
+  background: #25324b;
+  color: white;
+  padding: 8px;
+  max-width: 66%;
+  border: 1px solid #53627d;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.character-card {
+  display: grid;
+  width: 100%;
+  padding: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #e8efff;
+  gap: 5px;
+  justify-items: center;
+}
+.character-card:hover,
+.character-card:focus {
+  background: #1a253680;
+  border-color: #d8ff43;
+}
+.character-caption {
+  color: #a8b6cf;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.character-model,
+.carousel-model {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: clamp(140px, 44vh, 400px);
+  background: radial-gradient(ellipse, #34496a, #101827);
+  border-radius: 10px;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+.character-model > *,
+.carousel-model > * {
+  pointer-events: none;
+}
+.character-name {
+  font-size: clamp(18px, 3vw, 28px);
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.two-character-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.two-character-cards .character-model {
+  height: clamp(120px, 32vh, 280px);
+}
+.character-carousel {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  max-width: 640px;
+  margin: 0 auto;
+}
+.character-stage {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 5px;
+}
+.carousel-arrow {
+  font-size: 30px;
+  padding: 5px;
+  min-height: 48px;
+}
+.character-carousel .primary {
+  max-width: 320px;
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  .character-model {
+    height: clamp(125px, 26vh, 230px);
+  }
+  .compact-choice {
+    padding: 6px;
+  }
+  .two-character-cards .character-model {
+    height: clamp(95px, 19vh, 170px);
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .character-model,
+  .carousel-model {
+    height: clamp(90px, 40vh, 185px);
+  }
+  .two-character-cards .character-model {
+    height: clamp(90px, 35vh, 150px);
+  }
+  .character-carousel {
+    gap: 4px;
+  }
+  .character-carousel .primary {
+    padding: 6px;
+  }
+}

@@ -186,6 +186,8 @@ io.on("connection", (s: Socket) => {
       if (weapons.includes(rules?.[key])) config[key] = rules[key];
     if (config.left === "Ram" || config.right === "Ram")
       config.left = config.right = "Ram";
+    if (mode === "Training" || mode === "Boss")
+      config.solo = local === true && rules?.solo === true;
     if (mode === "Campaign") {
       config.level = Number.isInteger(rules?.level)
         ? clamp(rules.level, 1, levels.length)
@@ -215,9 +217,13 @@ io.on("connection", (s: Socket) => {
       queue: queue === true,
       rules: config,
       picks: Array.from({ length: count }, (_, i) =>
-        (i === 0 || local === true) && validPick(rules?.picks?.[i])
-          ? rules.picks[i]
-          : i,
+        config.solo && i === 1
+          ? validPick(rules?.picks?.[0])
+            ? rules.picks[0]
+            : 0
+          : (i === 0 || local === true) && validPick(rules?.picks?.[i])
+            ? rules.picks[i]
+            : i,
       ),
       seats: Array(count).fill(""),
       ready: Array(count).fill(false),

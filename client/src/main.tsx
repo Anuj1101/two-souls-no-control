@@ -1,3 +1,4 @@
+import { CharacterCard, CharacterCarousel } from "./CharacterChoice";
 import { SoloControls } from "./SoloControls";
 import { Account, accountSession, portalMode, type Profile } from "./Account";
 import { Mixer } from "./Mixer";
@@ -32,6 +33,18 @@ function App() {
     [code, enter] = useState(""),
     [mode, select] = useState("Vs CPU"),
     [rules, edit] = useState(defaults);
+  const [coOp, setCoOp] = useState(false);
+  const [choiceSlot, setChoiceSlot] = useState(0);
+  const [previewId, setPreviewId] = useState(0);
+  const multiplayer = coOp || mode === "Duo vs Duo";
+  const modeOptions = [
+    ...modes.map((m) => ({ label: m, mode: m, coOp: m === "Duo vs Duo" })),
+    ...["Training", "Boss", "Campaign"].map((m) => ({
+      label: m + " · 2 players",
+      mode: m,
+      coOp: true,
+    })),
+  ];
   const [picks, choose] = useState(() =>
     [0, 1].map((i) => {
       const id = Number(localStorage.getItem("soulPick" + i) ?? i);
@@ -41,6 +54,11 @@ function App() {
   const pick = (side: number, id: number) => {
     localStorage.setItem("soulPick" + side, String(id));
     choose((prev) => prev.map((p, i) => (i === side ? id : p)));
+  };
+  const openCharacter = (slot: number) => {
+    setChoiceSlot(slot);
+    setPreviewId(picks[slot]);
+    page("Choose character");
   };
   const [keys, bind] = useState<string[][]>(() => {
     const old = JSON.parse(localStorage.keysTS || "null");
@@ -133,7 +151,11 @@ function App() {
   const create = (local: boolean, solo = false) => {
     if (!profile) chooseGuest();
     sound();
-    socket.emit("create", mode, local, { ...rules, solo, picks });
+    socket.emit("create", mode, local, {
+      ...rules,
+      solo,
+      picks: solo ? [picks[0], picks[0]] : picks,
+    });
   };
   const ready = () => {
     sound();
@@ -223,7 +245,7 @@ function App() {
             <section className="home">
               <div className="poster">
                 <div className="disc" />
-                <Scene play={false} ids={picks} />
+                <Scene play={false} ids={[picks[0], picks[0]]} />
               </div>
               <article>
                 <small className="studio-credit">AZ SOULS PRESENTS</small>
@@ -259,10 +281,22 @@ function App() {
               </article>
             </section>
           ) : (
-            <section className={tab === "Play" ? "panel play-panel" : "panel"}>
+            <section
+              className={
+                tab === "Play" || tab === "Choose character"
+                  ? "panel play-panel"
+                  : "panel"
+              }
+            >
               <button
                 className="back"
-                onClick={() => page(tab === "Settings" ? "Play" : "")}
+                onClick={() =>
+                  page(
+                    ["Settings", "Choose character"].includes(tab)
+                      ? "Play"
+                      : "",
+                  )
+                }
               >
                 ← Back
               </button>
@@ -270,35 +304,43 @@ function App() {
               {tab === "Play" ? (
                 <div className="play-layout">
                   <div className="play-options">
-                    <small>Choose mode</small>
-                    <div className="mode-grid">
-                      {modes.map((m) => (
-                        <button
-                          key={m}
-                          className={mode === m ? "selected" : ""}
-                          onClick={() => select(m)}
-                        >
-                          {m}
-                        </button>
-                      ))}
-                    </div>
+                    <label className="compact-choice">
+                      Mode
+                      <select
+                        aria-label="Mode"
+                        value={modeOptions.findIndex(
+                          (o) => o.mode === mode && o.coOp === multiplayer,
+                        )}
+                        onChange={(e) => {
+                          const o = modeOptions[+e.target.value];
+                          select(o.mode);
+                          setCoOp(o.coOp);
+                        }}
+                      >
+                        {modeOptions.map((o, i) => (
+                          <option key={i} value={i}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                     {mode === "Vs CPU" && (
-                      <>
-                        <small>Difficulty</small>
-                        <div className="mode-grid difficulty-grid">
+                      <label className="compact-choice">
+                        Difficulty
+                        <select
+                          aria-label="Difficulty"
+                          value={rules.difficulty}
+                          onChange={(e) =>
+                            edit({ ...rules, difficulty: +e.target.value })
+                          }
+                        >
                           {["Easy", "Normal", "Hard"].map((n, i) => (
-                            <button
-                              key={n}
-                              className={
-                                rules.difficulty === i ? "selected" : ""
-                              }
-                              onClick={() => edit({ ...rules, difficulty: i })}
-                            >
+                            <option key={n} value={i}>
                               {n}
-                            </button>
+                            </option>
                           ))}
-                        </div>
-                      </>
+                        </select>
+                      </label>
                     )}
                     {mode === "Campaign" && (
                       <label>
@@ -321,6 +363,77 @@ function App() {
                         </select>
                       </label>
                     )}
+                    <div className="launch-buttons">
+                      {!multiplayer ? (
+                        <button
+                          className="primary"
+                          onClick={() => create(true, true)}
+                        >
+                          {mode === "Vs CPU" ? "Fight CPU" : "Play solo"}
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            className="primary"
+                            onClick={() => create(false)}
+                          >
+                            Create private room
+                          </button>
+                          {mode !== "Duo vs Duo" && (
+                            <button onClick={() => create(true)}>
+                              Local · Shared keyboard
+                            </button>
+                          )}
+                        </>
+                      )}
+                      <button
+                        className="advanced-button"
+                        onClick={() => page("Settings")}
+                      >
+                        Advanced ⚙
+                      </button>
+                    </div>
+                  </div>
+                  <div className="play-character">
+                    {multiplayer ? (
+                      <div className="two-character-cards">
+                        {picks.map((id, slot) => (
+                          <CharacterCard
+                            key={slot}
+                            id={id}
+                            kit={[rules.left, rules.right]}
+                            title={"Player " + (slot + 1)}
+                            onChoose={() => openCharacter(slot)}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <CharacterCard
+                        id={picks[0]}
+                        kit={[rules.left, rules.right]}
+                        onChoose={() => openCharacter(0)}
+                      />
+                    )}
+                  </div>
+                </div>
+              ) : tab === "Choose character" ? (
+                <CharacterCarousel
+                  id={previewId}
+                  kit={[rules.left, rules.right]}
+                  move={(delta) =>
+                    setPreviewId(
+                      (i) => (i + delta + roster.length) % roster.length,
+                    )
+                  }
+                  confirm={() => {
+                    pick(choiceSlot, previewId);
+                    page("Play");
+                  }}
+                />
+              ) : tab === "Settings" ? (
+                <>
+                  <details>
+                    <summary>Equipment (optional)</summary>
                     <div className="weapon-grid">
                       {(["left", "right"] as const).map((side) => (
                         <label
@@ -349,66 +462,7 @@ function App() {
                         </label>
                       ))}
                     </div>
-                    <div className="launch-buttons">
-                      {mode === "Vs CPU" && (
-                        <button
-                          className="primary"
-                          onClick={() => create(true, true)}
-                        >
-                          Fight CPU
-                        </button>
-                      )}
-                      {mode === "Campaign" && (
-                        <button
-                          className="primary"
-                          onClick={() => create(true, true)}
-                        >
-                          Solo · AI partner
-                        </button>
-                      )}
-                      {mode !== "Vs CPU" && (
-                        <button
-                          className="primary"
-                          onClick={() => create(false)}
-                        >
-                          Create private room
-                        </button>
-                      )}
-                      {mode !== modes[1] && mode !== "Vs CPU" && (
-                        <button onClick={() => create(true)}>
-                          Local · Shared keyboard
-                        </button>
-                      )}
-                      <button
-                        className="advanced-button"
-                        onClick={() => page("Settings")}
-                      >
-                        Advanced ⚙
-                      </button>
-                    </div>
-                  </div>
-                  <div className="play-character">
-                    {mode !== modes[1] ? (
-                      <Picker
-                        compact
-                        kit={[rules.left, rules.right]}
-                        ids={picks}
-                        change={pick}
-                      />
-                    ) : (
-                      <div className="online-preview">
-                        <Scene
-                          play={false}
-                          ids={picks}
-                          kit={[rules.left, rules.right]}
-                        />
-                        <small>Choose your character in the room.</small>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ) : tab === "Settings" ? (
-                <>
+                  </details>
                   <label>
                     CPU style
                     <select
@@ -852,7 +906,7 @@ function App() {
           ) : null}
         </div>
       )}
-      <span className="game-version">v1.1.0-rc.5</span>
+      <span className="game-version">v1.1.0-rc.6</span>
     </main>
   );
 }
