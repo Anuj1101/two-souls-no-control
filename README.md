@@ -131,3 +131,10 @@ Click or tap to start audio. Open Sound in the menu, lobby or arena to mute or a
 ## Weapon stances
 
 The loadout preview shows the selected guard. Each arm follows its equipped weapon. Fists use a staggered boxing guard, swords point up and forward, hammers rest by the shoulder, shields cover the torso and the ram braces across both hands. The stance changes when gear is dropped or picked up. Hold Guard to actively block or parry. A ready pose alone does not spend guard stamina.
+
+## v1.0.4 visual realism pass
+
+- Expanded Training, Vs CPU and other non-Campaign physical fighting areas from 16×16 to 22×22 (Campaign retains tuned encounter boundaries), with matching visible boundaries and a wider, more lateral follow camera.
+- Added a lit city environment with textured stone paving, building silhouettes and window bays, plus yard and harbor-inspired variations. Exterior scenery is decorative and does not alter collision rules.
+- Replaced the shared robot armor silhouette with six original human-inspired fighter designs, with distinct facial features, hair, outfit colors, clothing and body proportions. Physics remains responsible for each limb's live motion, not a canned animation that could override player input.
+- No collision shapes or attack tuning were changed for fighters. Limb roles, character picks and loadouts remain compatible.

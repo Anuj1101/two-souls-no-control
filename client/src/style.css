@@ -679,3 +679,5 @@ summary {
   }
 }
 .mixer[open] { z-index: 10; }
+
+.character-role { display:block; font-size:9px; color:#c1cbd6; font-weight:400; letter-spacing:0.01em; text-transform:none; margin-top:.25rem; }

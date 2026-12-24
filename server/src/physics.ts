@@ -3,6 +3,7 @@ import { Actions, tune, phase as attackPhase } from "./actions.ts";
 import R from "@dimforge/rapier3d-compat";
 import { Vector3 as V, Quaternion as Q, Euler } from "three";
 import {
+  arenaSize,
   blank,
   gear,
   type Weapon,
@@ -53,10 +54,11 @@ export class Arena {
   ) {
     this.world.gravity.y = -rules.gravity;
     this.world.numSolverIterations = 10;
-    this.box("floor", [16, 0.4, 16], 0, -0.2, 0);
+    const size = arenaSize(mode), half = size / 2;
+    this.box("floor", [size, 0.4, size], 0, -0.2, 0);
     for (const d of [-1, 1]) {
-      this.box("rail", [16, 0.85, 0.32], 0, 0.425, d * 8);
-      this.box("rail", [0.32, 0.85, 16], d * 8, 0.425, 0);
+      this.box("rail", [size, 0.85, 0.32], 0, 0.425, d * half);
+      this.box("rail", [0.32, 0.85, size], d * half, 0.425, 0);
     }
     if (mode === "Vs CPU" && rules.environment)
       for (const x of [-3, 3])

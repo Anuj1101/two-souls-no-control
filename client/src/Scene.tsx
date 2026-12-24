@@ -1,3 +1,5 @@
+import { Environment, StoneFloor } from "./Environment";
+import { arenaSize } from "../../shared/model";
 import { stance } from "../../shared/stance";
 import type { Weapon } from "../../shared/model";
 import { Anatomy } from "./Fighter";
@@ -60,14 +62,15 @@ function Part({
       </>
     );
   const color = side < 0 ? blue : red;
+  if (name === "floor") return <StoneFloor size={size}/>;
   if (team < 0 && name !== "loot") {
     const paint: Record<string, string> = {
       floor: "#313c59",
-      rail: "#576993",
+      rail: "#7f7c71",
       dummy: "#ffac29",
-      crate: "#9272ee",
-      ramp: "#6294b0",
-      deck: "#52678d",
+      crate: "#8f6f4a",
+      ramp: "#706e65",
+      deck: "#6c6b5f",
     };
     return (
       <>
@@ -124,7 +127,7 @@ function Hero({
   const g = useRef<Group>(null!);
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
-    g.current.rotation.y = 2.76 + 0.24 * Math.sin(t * 0.74);
+    g.current.rotation.y = 2.76 + 0.32 * Math.sin(t * 0.74);
     g.current.position.y =
       (kit.includes("Hammer") ? 0.015 : 0.14) + Math.sin(t * 2) * 0.022;
   });
@@ -231,6 +234,7 @@ function Hero({
 function World() {
   const kits = useGame((s) => s.frame?.combat);
   const room = useGame((s) => s.room)!;
+  const arena = arenaSize(room.mode), half = arena / 2;
   const shapes = useGame((s) => s.shapes),
     seat = useGame((s) => s.seat);
   const list = useRef<Group>(null!),
@@ -256,6 +260,7 @@ function World() {
         .fromArray(a, 3)
         .slerp(new Quaternion().fromArray(b, 3), alpha);
     });
+    if (index < 0 || !list.current.children[index]) return;
     const center = list.current.children[index].position.clone();
     center.y = 1;
     const other = shapes.findIndex(
@@ -264,17 +269,17 @@ function World() {
         s.name === "torso" &&
         useGame.getState().frame?.stats[s.team]?.[0] !== 0,
     );
-    let distance = 5;
+    let distance = 5.5;
     if (other >= 0) {
       const v = list.current.children[other].position;
-      distance += Math.min(5, center.distanceTo(v) * 0.48);
-      center.lerp(v, 0.38);
+      distance += Math.min(9, center.distanceTo(v) * 0.54);
+      center.lerp(v, 0.48);
     }
     look.current.lerp(center, Math.min(1, dt * 8));
     camera.position
       .copy(look.current)
       .add(
-        new Vector3(0.32, 0.62, 1).multiplyScalar(
+        new Vector3(0.88, 0.62, 0.72).multiplyScalar(
           distance * (seat > 1 ? -1 : 1),
         ),
       );
@@ -305,20 +310,12 @@ function World() {
           </group>
         ))}
       </group>
-      <gridHelper args={[16, 16, "#7789b1", "#485675"]} position-y={0.007} />
-      {[2.9, 3, 7].map((r) => (
-        <mesh key={r} rotation-x={-Math.PI / 2} position-y={0.012}>
-          <ringGeometry args={[r, r + 0.04, 72]} />
-          <meshBasicMaterial color="#a7bbdd" />
-        </mesh>
-      ))}
-      {[-1, 1].map((s) => (
-        <Box
-          key={s}
-          p={[s * 8, 0.87, 0]}
-          size={[0.27, 0.05, 16]}
-          color={s < 0 ? blue : red}
-        />
+      <Environment mode={room.mode} level={room.rules.level}/>
+      {[-1, 1].map((sign) => (
+        <group key={sign}>
+          <Box p={[sign * half, 0.87, 0]} size={[0.27, 0.05, arena]} color="#b3afa3"/>
+          <Box p={[0, 0.87, sign * half]} size={[arena, 0.05, 0.27]} color="#b3afa3"/>
+        </group>
       ))}
       <Effects />
     </>
@@ -403,27 +400,29 @@ export function Scene({
               ? [1, 2]
               : [1, 1.5]
       }
-      camera={{ position: [0, 0.35, 5], fov: 44 }}
+      camera={{ position: [0, 0.35, 5], fov: 44, far: 120 }}
     >
-      <hemisphereLight intensity={1.8} groundColor="#909bbf" />
+      <hemisphereLight intensity={1.25} groundColor="#68625b" color="#dce7fa" />
       <directionalLight
         castShadow
         position={[4, 9, 5]}
-        intensity={2.2}
+        intensity={2.3}
         shadow-mapSize={quality === "Medium" ? [512, 512] : [1024, 1024]}
-        shadow-camera-left={-10}
-        shadow-camera-right={10}
-        shadow-camera-top={10}
-        shadow-camera-bottom={-10}
+        shadow-normalBias={.028}
+        shadow-bias={-.00015}
+        shadow-camera-left={-13}
+        shadow-camera-right={13}
+        shadow-camera-top={13}
+        shadow-camera-bottom={-13}
       />
       <directionalLight
         position={[-4, 3, -4]}
-        intensity={3.2}
+        intensity={.8}
         color="#99ccff"
       />
       <directionalLight
         position={[2, 2, -5]}
-        intensity={1.55}
+        intensity={.55}
         color="#ffe3bc"
       />
       {play ? <World /> : <Hero ids={ids} kit={kit} />}

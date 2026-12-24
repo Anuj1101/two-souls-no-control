@@ -19,6 +19,7 @@ export function Picker({
 }) {
   const [editing, set] = useState(0);
   const side = seat ?? editing;
+  const personas = ["Track athlete", "Acrobat", "Security specialist", "Boxer", "Street tactician", "Veteran martial artist"];
   return (
     <section className="picker">
       <div className="preview">
@@ -55,6 +56,7 @@ export function Picker({
               style={{ color: c.color }}
             >
               {c.name}
+              <span className="character-role">{personas[i]}</span>
             </button>
           ))}
         </div>
