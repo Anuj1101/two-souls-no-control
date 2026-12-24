@@ -2,6 +2,7 @@ import { CharacterCard, CharacterCarousel } from "./CharacterChoice";
 import { SoloControls } from "./SoloControls";
 import { Account, accountSession, portalMode, type Profile } from "./Account";
 import { Mixer } from "./Mixer";
+import { matchKnockout } from "./combatFeedback";
 import { Punches } from "./Punches";
 import { Picker, FightingStyles } from "./Picker";
 import { pair, roster, validPick } from "../../shared/roster";
@@ -28,7 +29,7 @@ const leave = () => {
   location.reload();
 };
 function App() {
-  const { room, seat, frame, until, error } = useGame();
+  const { room, seat, frame, until, error, announcement } = useGame();
   const [tab, page] = useState(""),
     [code, enter] = useState(""),
     [mode, select] = useState("Vs CPU"),
@@ -807,6 +808,12 @@ function App() {
             ))}
           </div>
           <div className="clock">{Math.ceil(frame.time)}</div>
+          {!frame.result && announcement && (
+            <div key={announcement.id} className={"combat-callout " + announcement.text.toLowerCase().replace(/ /g, "-")} role="status">
+              {announcement.text}
+              {announcement.detail && <small>{announcement.detail}</small>}
+            </div>
+          )}
           {!room.rules.solo &&
             !frame.result &&
             !room.paused &&
@@ -847,6 +854,7 @@ function App() {
           </div>
           {frame.result ? (
             <section className="panel overlay">
+              {matchKnockout(frame) && <div className="ko-title">KNOCKOUT</div>}
               <h2>{frame.result}</h2>
               {room.rules.solo ? (
                 <details className="match-details">
@@ -906,7 +914,7 @@ function App() {
           ) : null}
         </div>
       )}
-      <span className="game-version">v1.1.0-rc.8</span>
+      <span className="game-version">v1.1.0-rc.9</span>
     </main>
   );
 }

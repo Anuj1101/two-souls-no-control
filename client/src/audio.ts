@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { Frame } from "../../shared/model";
+import { cueSamples, planFeedback, type CueKind } from "./combatFeedback";
 
 type Clip = "arena" | "punch" | "steel" | "rush";
 const volume = (key: string, fallback: number) => {
@@ -83,7 +84,12 @@ export function audioState(stop: boolean, fighting: boolean) {
   mix();
 }
 const last = new Map<Clip, number>();
-function play(clip: Clip, rate: number, level: number) {
+const lastCue = new Map<CueKind, number>();
+export function resetCombatAudio() {
+  last.clear();
+  lastCue.clear();
+}
+function play(clip: Clip, rate: number, level: number, delay = 0, priority = false, length = 0.32) {
   const buffer = clips.get(clip);
   if (
     !ctx ||
@@ -95,59 +101,51 @@ function play(clip: Clip, rate: number, level: number) {
   )
     return;
   const t = ctx.currentTime;
-  if (t - (last.get(clip) ?? -1) < 0.055) return;
+  if (!priority && t - (last.get(clip) ?? -1) < 0.08) return;
   last.set(clip, t);
   const source = ctx.createBufferSource(),
     gain = ctx.createGain();
   source.buffer = buffer;
   source.playbackRate.value = rate;
-  gain.gain.value = level;
+  // Existing recordings are trimmed and faded, not regenerated. Keep their
+  // transient audible without stacking long tails over the next hit.
+  const begin = t + delay;
+  const actual = Math.min(length, buffer.duration / rate);
+  // The existing steel recording peaks about 4.7 dB below punch; restore
+  // a portion of that difference so parries remain audible.
+  const accentLevel = level * (clip === "steel" ? 1.45 : 1);
+  gain.gain.setValueAtTime(accentLevel, begin);
+  gain.gain.setValueAtTime(accentLevel, begin + Math.max(0, actual - 0.06));
+  gain.gain.linearRampToValueAtTime(0, begin + actual);
   source.connect(gain).connect(effects);
-  source.start();
+  source.onended = () => { source.disconnect(); gain.disconnect(); };
+  source.start(begin, 0, actual * rate);
 }
 export function combatAudio(frame: Frame, previous?: Frame, solo = false) {
+  const feedback = planFeedback(frame, previous, solo);
+  if (feedback) {
+    // Confirmed contacts and special events outrank movement and equipment noise.
+    const t = ctx?.currentTime;
+    const special = !!feedback.announcement;
+    if (t !== undefined && (feedback.cue === "knockout" || t - (lastCue.get(feedback.cue) ?? -2) >= (special ? 0.24 : 0.10))) {
+      lastCue.set(feedback.cue, t);
+      for (const s of cueSamples(feedback))
+        play(s.clip, s.rate, s.level, s.delay, true, feedback.cue === "knockout" ? 0.8 : special ? 0.47 : 0.28);
+    }
+    return feedback;
+  }
+  if (frame.result) return;
+  // One quieter movement accent per snapshot, never louder than a real hit.
   for (const [i, c] of (frame.combat ?? []).entries()) {
     const old = previous?.combat?.[i];
     if (!old) continue;
     for (const [side, action] of c.intent.entries()) {
-      if (c.weapons[side] !== old.weapons[side]) play("steel", 1.4, 0.36);
+      if (c.weapons[side] !== old.weapons[side]) { play("steel", 1.4, 0.25); return; }
       if (action === old.intent[side]) continue;
-      if (action.endsWith(" active") || action === "dodge" || action === "roll")
-        play("rush", action.includes("kick") ? 0.9 : 1.25, 0.32);
+      if (action.endsWith(" active") || action === "dodge" || action === "roll") {
+        play("rush", action.includes("kick") ? 0.94 : 1.25, 0.21);
+        return;
+      }
     }
   }
-  // One accent per class of contact per snapshot prevents contact storms.
-  const hits = [...frame.hits]
-    .filter((h) => !solo || h.kind === "attack" || (h.self && h.amount >= 6))
-    .sort((a, b) => b.amount - a.amount);
-  for (const h of hits) {
-    const metal = h.source && h.source !== "Fist";
-    if (metal || ["PARRY", "BLOCK", "BREAK"].includes(h.effect ?? ""))
-      play(
-        "steel",
-        h.effect === "PARRY"
-          ? solo
-            ? 1.35
-            : 1.2
-          : h.effect === "BLOCK"
-            ? solo
-              ? 0.77
-              : 0.72
-            : 0.91,
-        0.82,
-      );
-    if (h.amount && h.effect !== "BLOCK")
-      play(
-        "punch",
-        h.self
-          ? 1.22
-          : solo
-            ? Math.max(0.7, 1.05 - h.amount / 80)
-            : Math.max(0.63, 1.08 - h.amount / 70),
-        solo
-          ? Math.min(1, 0.48 + h.amount / 30)
-          : Math.min(1, 0.38 + h.amount / 28),
-      );
-  }
-  if (frame.result && !previous?.result) play("rush", 0.57, 0.7);
 }

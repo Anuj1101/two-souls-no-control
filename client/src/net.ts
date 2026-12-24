@@ -4,7 +4,7 @@ import {
   mergeController,
   standardPads,
 } from "./gamepad";
-import { audioState, combatAudio } from "./audio";
+import { audioState, combatAudio, resetCombatAudio } from "./audio";
 export { sound } from "./audio";
 import { create } from "zustand";
 import { io } from "socket.io-client";
@@ -16,6 +16,7 @@ type State = {
   room?: Room;
   seat: number;
   frame?: Frame;
+  announcement?: { text: string; detail: string; id: number };
   shapes: Shape[];
   until: number;
   error: string;
@@ -47,10 +48,12 @@ socket.on("connect", () => {
   if (sessionStorage.ticket)
     socket.emit("join", ...JSON.parse(sessionStorage.ticket));
 });
+let announcementId = 0;
 socket.on("scene", (shapes, ms, frame) => {
+  resetCombatAudio();
   stream.from = stream.to = frame.poses;
   stream.at = performance.now();
-  set({ shapes, frame, until: Date.now() + ms });
+  set({ shapes, frame, announcement: undefined, until: Date.now() + ms });
 });
 useGame.subscribe(({ room, frame, error }) =>
   audioState(!!room?.paused || !!error, !!frame && !frame.result),
@@ -61,12 +64,18 @@ socket.on("frame", (frame: Frame) => {
   stream.at = t;
   stream.from = stream.to;
   stream.to = frame.poses;
-  combatAudio(
+  const feedback = combatAudio(
     frame,
     useGame.getState().frame,
     !!useGame.getState().room?.rules.solo,
   );
-  set({ frame });
+  if (feedback?.announcement) {
+    set({ frame, announcement: {
+      text: feedback.announcement,
+      detail: feedback.amount ? "−" + feedback.amount + " HP" : "",
+      id: ++announcementId,
+    } });
+  } else set({ frame });
 });
 export const actions = [
   "Forward",

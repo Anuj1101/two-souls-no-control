@@ -126,7 +126,7 @@ Vs CPU offers Balanced, Tactical, Defensive and Aggressive profiles. The AI reac
 
 ## Sound
 
-Click or tap to start audio. Open Sound in the menu, lobby or arena to mute or adjust music and effects separately. Settings persist in this browser. The 32-second instrumental loop plays more quietly outside combat. Local pause and hidden tabs suspend audio.
+Click or tap to start audio. Open Sound in the menu, lobby or arena to mute or adjust music and effects separately. Settings persist in this browser. The 32-second instrumental loop plays more quietly outside combat. Local pause and hidden tabs suspend audio. RC9 uses distinct clipped, level-matched variations of the existing recordings for normal/heavy hits, weapons, blocks, parries, guard breaks, critical hits, knockouts and the end of a timed match. Critical, parry and knockout callouts appear briefly on screen; no new voice recording is included. Critical hits are confirmed non-blocked direct attacks dealing at least 20 HP, or head hits dealing at least 13 HP. Knockouts follow an HP transition to zero, not the scoreboard result alone.
 
 ## Weapon stances
 
