@@ -57,6 +57,7 @@ function App() {
   );
   const [profile, setProfile] = useState<Profile | null>(null);
   const [accountAvailable, setAccountAvailable] = useState(false);
+  const [accountReady, setAccountReady] = useState(portalMode);
   const [guestStars, setGuestStars] = useState<number[]>(() => {
     try {
       const v = JSON.parse(localStorage.soulStars || "[]");
@@ -81,6 +82,7 @@ function App() {
     if (p) {
       sessionStorage.removeItem("soulsGuest");
       setGuest(false);
+      page("");
     }
   };
   useEffect(() => {
@@ -89,6 +91,7 @@ function App() {
       if (alive) {
         setAccountAvailable(r.available);
         changeProfile(r.profile);
+        setAccountReady(true);
       }
     });
     return () => {
@@ -154,6 +157,12 @@ function App() {
           .join(" / ")
       : "";
   const active = frame?.combat?.[seat >> 1];
+  const entry = !portalMode && ((!guest && !profile) || tab === "Account");
+  const resetEntry = () => {
+    sessionStorage.removeItem("soulsGuest");
+    setGuest(false);
+    page("");
+  };
   return (
     <main onContextMenu={(e) => e.preventDefault()}>
       {error && <aside>{error}</aside>}
@@ -162,11 +171,53 @@ function App() {
           {saveStatus}
         </div>
       )}
-      {!room ? (
+      {!room && entry ? (
+        <section className="entry-screen">
+          <div className="entry-card">
+            <small className="studio-credit">AZ SOULS PRESENTS</small>
+            <h1>
+              TWO SOULS
+              <br />
+              <em>NO CONTROL</em>
+            </h1>
+            <div className="entry-content">
+              {!profile && <h2>Choose how to play</h2>}
+              <Account
+                profile={profile}
+                available={accountAvailable}
+                onProfile={changeProfile}
+                onGuest={() => {
+                  chooseGuest();
+                  page("");
+                }}
+                onLogout={resetEntry}
+                loading={!accountReady}
+              />
+              {(profile || guest) && (
+                <button className="entry-back" onClick={() => page("")}>
+                  ← Back to menu
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+      ) : !room ? (
         <div className="shell">
           <header>
             <b>◩ &nbsp; AZ SOULS</b>
-            <Mixer />
+            <div className="header-actions">
+              <Mixer />
+              {!portalMode && (
+                <button
+                  className="account-corner"
+                  onClick={() => page("Account")}
+                >
+                  {profile
+                    ? profile.username + " · Account"
+                    : "Guest · Account"}
+                </button>
+              )}
+            </div>
           </header>
           {!tab ? (
             <section className="home">
@@ -183,14 +234,6 @@ function App() {
                   <em>NO CONTROL</em>
                 </h1>
                 <p>Two players. One body. Absolute chaos.</p>
-                <Account
-                  profile={profile}
-                  available={accountAvailable}
-                  onProfile={changeProfile}
-                  guest={guest}
-                  onGuest={chooseGuest}
-                />
-
                 <button
                   className="primary"
                   onClick={() => {
@@ -809,7 +852,7 @@ function App() {
           ) : null}
         </div>
       )}
-      <span className="game-version">v1.1.0-rc.4</span>
+      <span className="game-version">v1.1.0-rc.5</span>
     </main>
   );
 }

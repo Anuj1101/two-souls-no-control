@@ -1430,3 +1430,112 @@ select:focus-visible {
     padding: 2px 0;
   }
 }
+
+/* An independent entry screen; the game menu never embeds account forms. */
+.entry-screen {
+  min-height: 100dvh;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  padding: clamp(16px, 4vw, 42px);
+  background: radial-gradient(
+    ellipse at 50% 40%,
+    #223451 0%,
+    #101827 54%,
+    #090d16 100%
+  );
+}
+.entry-card {
+  width: min(100%, 500px);
+  text-align: center;
+}
+.entry-card h1 {
+  font-size: clamp(44px, 8vw, 90px);
+  margin: 16px 0 30px;
+  line-height: 0.94;
+}
+.entry-content {
+  width: min(100%, 340px);
+  margin-inline: auto;
+}
+.entry-content h2 {
+  font-size: 21px;
+  letter-spacing: 0;
+  font-style: normal;
+  text-transform: none;
+  margin: 0 0 14px;
+}
+.entry-content .account-box {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.entry-options {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+.entry-options button {
+  min-height: 48px;
+  width: 100%;
+}
+.entry-content .account-form {
+  text-align: left;
+}
+.entry-content .account-form input {
+  min-width: 0;
+  width: 100%;
+}
+.entry-content .account-form label {
+  display: grid;
+  gap: 5px;
+}
+.entry-content .account-error {
+  margin: 8px 0;
+}
+.entry-back {
+  margin-top: 12px;
+  background: transparent;
+  font-size: 12px;
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.account-corner {
+  font-size: 11px;
+  padding: 7px 10px;
+  background: transparent;
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .entry-screen {
+    padding: 8px;
+  }
+  .entry-card h1 {
+    font-size: clamp(34px, 8vh, 54px);
+    margin: 8px 0 14px;
+  }
+  .entry-content h2 {
+    font-size: 16px;
+    margin: 0 0 8px;
+  }
+  .entry-options {
+    gap: 5px;
+  }
+  .entry-options button {
+    min-height: 35px;
+    padding: 6px;
+  }
+}
+@media (max-width: 500px) {
+  .header-actions {
+    gap: 5px;
+  }
+  .account-corner {
+    font-size: 10px;
+    padding: 5px;
+  }
+}

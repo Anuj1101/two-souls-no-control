@@ -25,13 +25,15 @@ export function Account({
   available,
   onProfile,
   onGuest,
-  guest,
+  onLogout,
+  loading = false,
 }: {
   profile: Profile | null;
   available: boolean;
   onProfile: (p: Profile | null) => void;
   onGuest: () => void;
-  guest: boolean;
+  onLogout: () => void;
+  loading?: boolean;
 }) {
   const [mode, setMode] = useState<"login" | "register" | null>(null),
     [username, setUsername] = useState(""),
@@ -76,7 +78,7 @@ export function Account({
       });
       if (!r.ok) throw Error("Could not log out. Try again.");
       onProfile(null);
-      onGuest();
+      onLogout();
       socket.disconnect().connect();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not log out");
@@ -100,42 +102,41 @@ export function Account({
         </div>
       ) : (
         <>
-          <p className="account-label">
-            {guest
-              ? "Guest · progress stays in this browser"
-              : "Choose how to play"}
-          </p>
-          <div className="account-line">
-            <button
-              type="button"
-              className={guest ? "selected" : ""}
-              onClick={() => {
-                onGuest();
-                setMode(null);
-              }}
-            >
-              Play as guest
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("login")}
-              disabled={!available}
-            >
-              Log in
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("register")}
-              disabled={!available}
-            >
-              Create account
-            </button>
-          </div>
-          {!available && (
+          {!mode && (
+            <div className="entry-options">
+              <button
+                type="button"
+                className="primary"
+                disabled={loading}
+                onClick={() => {
+                  onGuest();
+                  setMode(null);
+                }}
+              >
+                Play as guest
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("login")}
+                disabled={!available}
+              >
+                Login
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("register")}
+                disabled={!available}
+              >
+                Create account
+              </button>
+            </div>
+          )}
+          {!available && !loading && (
             <small>
               Accounts are currently unavailable. Guest play works normally.
             </small>
           )}
+          {loading && <small role="status">Connecting to accounts…</small>}
           {mode && available && (
             <form className="account-form" onSubmit={submit}>
               <h3>{mode === "register" ? "Create your account" : "Log in"}</h3>
@@ -177,7 +178,11 @@ export function Account({
                       ? "Register"
                       : "Log in"}
                 </button>
-                <button type="button" onClick={() => setMode(null)}>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => setMode(null)}
+                >
                   Cancel
                 </button>
               </div>
