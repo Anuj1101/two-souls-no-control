@@ -30,6 +30,14 @@ export class Match extends Arena {
         diff = pos(this.fighters[0].chest).sub(pos(bot.chest));
       const distance = Math.hypot(diff.x, diff.z);
       bot.yaw = Math.atan2(-diff.x, -diff.z);
+      if (this.rules.solo && distance > 0.15) {
+        const hero = this.fighters[0];
+        const angle = Math.atan2(diff.x, diff.z) - hero.yaw;
+        hero.yaw += Math.max(
+          -0.105,
+          Math.min(0.105, Math.atan2(Math.sin(angle), Math.cos(angle))),
+        );
+      }
       bot.inputs.forEach((i, k) => {
         i.z = distance > 1 + (bot.scale - 1) * 0.3 ? -1 : 0;
         i.punch =

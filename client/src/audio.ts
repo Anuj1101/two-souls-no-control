@@ -117,7 +117,9 @@ export function combatAudio(frame: Frame, previous?: Frame, solo = false) {
     }
   }
   // One accent per class of contact per snapshot prevents contact storms.
-  const hits = [...frame.hits].sort((a, b) => b.amount - a.amount);
+  const hits = [...frame.hits]
+    .filter((h) => !solo || h.kind === "attack" || (h.self && h.amount >= 6))
+    .sort((a, b) => b.amount - a.amount);
   for (const h of hits) {
     const metal = h.source && h.source !== "Fist";
     if (metal || ["PARRY", "BLOCK", "BREAK"].includes(h.effect ?? ""))

@@ -906,7 +906,7 @@ function App() {
           ) : null}
         </div>
       )}
-      <span className="game-version">v1.1.0-rc.6</span>
+      <span className="game-version">v1.1.0-rc.7</span>
     </main>
   );
 }

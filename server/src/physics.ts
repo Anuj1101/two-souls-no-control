@@ -452,11 +452,7 @@ export class Fighter {
 
     const assist = this.down ? 0 : recover ? 1.5 : rules.assist;
     const cpu = this.team > 0 && this.a.mode !== "Duo vs Duo";
-    const autoStep =
-      cpu ||
-      (rules.solo &&
-        this.team === 0 &&
-        (this.a.mode === "Campaign" || this.a.mode === "Vs CPU"));
+    const autoStep = cpu || (rules.solo && this.team === 0);
     if (!autoStep) this.yaw += (r.z - l.z) * 0.022;
     const rot = new Q().setFromAxisAngle(up, this.yaw);
     const target = (pitch = 0, roll = 0, yaw = 0) =>

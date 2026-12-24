@@ -45,7 +45,9 @@ function Part({
   size,
   team,
   weapon,
-  ids = [0, 1], bossStyle = false, bodyScale = 1,
+  ids = [0, 1],
+  bossStyle = false,
+  bodyScale = 1,
 }: Shape & { ids?: number[]; bossStyle?: boolean; bodyScale?: number }) {
   if (name === "ram")
     return (
@@ -62,7 +64,7 @@ function Part({
       </>
     );
   const color = side < 0 ? blue : red;
-  if (name === "floor") return <StoneFloor size={size}/>;
+  if (name === "floor") return <StoneFloor size={size} />;
   if (team < 0 && name !== "loot") {
     const paint: Record<string, string> = {
       floor: "#313c59",
@@ -235,11 +237,13 @@ function Hero({
 function World() {
   const kits = useGame((s) => s.frame?.combat);
   const room = useGame((s) => s.room)!;
-  const arena = arenaSize(room.mode), half = arena / 2;
+  const arena = arenaSize(room.mode),
+    half = arena / 2;
   const shapes = useGame((s) => s.shapes),
     seat = useGame((s) => s.seat);
   const list = useRef<Group>(null!),
-    look = useRef(new Vector3(0, 1, 0));
+    look = useRef(new Vector3(0, 1, 0)),
+    cameraDistance = useRef(5.5);
   const index = shapes.findIndex(
     (s) => s.team === seat >> 1 && s.name === "torso",
   );
@@ -270,11 +274,16 @@ function World() {
         s.name === "torso" &&
         useGame.getState().frame?.stats[s.team]?.[0] !== 0,
     );
-    let distance = 5.5;
+    let distance = room.rules.solo ? 4.35 : 5.5;
     if (other >= 0) {
       const v = list.current.children[other].position;
       distance += Math.min(9, center.distanceTo(v) * 0.54);
       center.lerp(v, 0.48);
+    }
+    if (room.rules.solo) {
+      cameraDistance.current +=
+        (distance - cameraDistance.current) * Math.min(1, dt * 7);
+      distance = cameraDistance.current;
     }
     look.current.lerp(center, Math.min(1, dt * 8));
     camera.position
@@ -313,11 +322,19 @@ function World() {
           </group>
         ))}
       </group>
-      <Environment mode={room.mode} level={room.rules.level}/>
+      <Environment mode={room.mode} level={room.rules.level} />
       {[-1, 1].map((sign) => (
         <group key={sign}>
-          <Box p={[sign * half, 0.87, 0]} size={[0.27, 0.05, arena]} color="#b3afa3"/>
-          <Box p={[0, 0.87, sign * half]} size={[arena, 0.05, 0.27]} color="#b3afa3"/>
+          <Box
+            p={[sign * half, 0.87, 0]}
+            size={[0.27, 0.05, arena]}
+            color="#b3afa3"
+          />
+          <Box
+            p={[0, 0.87, sign * half]}
+            size={[arena, 0.05, 0.27]}
+            color="#b3afa3"
+          />
         </group>
       ))}
       <Effects />
@@ -326,15 +343,28 @@ function World() {
 }
 function Effects() {
   const hits = useGame((s) => s.frame?.hits),
+    solo = useGame((s) => !!s.room?.rules.solo),
     g = useRef<Group>(null!);
   const bursts = useRef<{ hit: Hit; t: number }[]>([]);
   useEffect(() => {
-    for (const hit of hits || [])
+    const visible = solo
+      ? (hits || [])
+          .filter((h) => h.kind === "attack" || (h.self && h.amount >= 6))
+          .sort(
+            (a, b) =>
+              Number(!!b.effect) - Number(!!a.effect) || b.amount - a.amount,
+          )
+          .slice(0, 2)
+      : hits || [];
+    for (const hit of visible)
       bursts.current.push({ hit, t: performance.now() });
-  }, [hits]);
+  }, [hits, solo]);
   useFrame(({ camera }) => {
     const now = performance.now();
-    bursts.current = bursts.current.filter((b) => now - b.t < 740).slice(-4);
+    const life = solo ? 570 : 740;
+    bursts.current = bursts.current
+      .filter((b) => now - b.t < life)
+      .slice(solo ? -2 : -4);
     g.current.children.forEach((group, i) => {
       const b = bursts.current[i];
       group.visible = !!b;
@@ -344,7 +374,7 @@ function Effects() {
         label.innerText = "";
         return;
       }
-      const t = (now - b.t) / 740;
+      const t = (now - b.t) / life;
       group.position.fromArray(b.hit.p);
       group.children.forEach((p, j) => {
         p.position.set(
@@ -352,7 +382,9 @@ function Effects() {
           2 * t - 2 * t * t,
           Math.cos(j * 4) * t,
         );
-        p.scale.setScalar(0.09 * (1 - t));
+        p.scale.setScalar(
+          (solo && b.hit.kind === "attack" ? 0.125 : 0.09) * (1 - t),
+        );
       });
       const point = group.position
         .clone()
@@ -411,8 +443,8 @@ export function Scene({
         position={[4, 9, 5]}
         intensity={2.3}
         shadow-mapSize={quality === "Medium" ? [512, 512] : [1024, 1024]}
-        shadow-normalBias={.028}
-        shadow-bias={-.00015}
+        shadow-normalBias={0.028}
+        shadow-bias={-0.00015}
         shadow-camera-left={-13}
         shadow-camera-right={13}
         shadow-camera-top={13}
@@ -420,12 +452,12 @@ export function Scene({
       />
       <directionalLight
         position={[-4, 3, -4]}
-        intensity={.8}
+        intensity={0.8}
         color="#99ccff"
       />
       <directionalLight
         position={[2, 2, -5]}
-        intensity={.55}
+        intensity={0.55}
         color="#ffe3bc"
       />
       {play ? <World /> : <Hero ids={ids} kit={kit} />}
