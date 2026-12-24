@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import tailwind from "@tailwindcss/vite";
 export default defineConfig({
+  base: "./",
   build: {
     rollupOptions: {
       output: {
@@ -12,6 +13,6 @@ export default defineConfig({
   },
   plugins: [tailwind()],
   server: {
-    proxy: { "/socket.io": { target: "http://localhost:3000", ws: true } },
+    proxy: { "/socket.io": { target: "http://localhost:3000", ws: true }, "/api": { target: "http://localhost:3000" } },
   },
 });

@@ -3,7 +3,7 @@ import { Actions, tune, phase as attackPhase } from "./actions.ts";
 import R from "@dimforge/rapier3d-compat";
 import { Vector3 as V, Quaternion as Q, Euler } from "three";
 import {
-  arenaSize,
+  arenaSize, bossScale,
   blank,
   gear,
   type Weapon,
@@ -152,6 +152,7 @@ export class Arena {
 export class Fighter {
   inputs = [blank(), blank()];
   hp: number;
+  readonly scale: number;
   combat = new Actions();
   get energy() {
     return this.combat.total;
@@ -173,6 +174,7 @@ export class Fighter {
     this.hp = a.rules.health;
     this.yaw = team ? Math.PI : 0;
     const level = a.mode === "Campaign" ? a.rules.level : 0;
+    const scale = this.scale = bossScale(a.mode, level, team);
     if (team && level)
       this.hp = Math.round(
         a.rules.health *
@@ -203,9 +205,9 @@ export class Fighter {
     ) => {
       const b = a.box(
         name,
-        size,
-        x * dir + (team && level === 8 ? (team === 1 ? -1.15 : 1.15) : 0),
-        y,
+        size.map(v => v * scale),
+        x * dir * scale + (team && level === 8 ? (team === 1 ? -1.15 : 1.15) : 0),
+        y * scale,
         dir * 1.8,
         m,
         team,
@@ -224,7 +226,7 @@ export class Fighter {
     ) => {
       a.world
         .createImpulseJoint(
-          R.JointData.spherical(new V(x, y, 0), new V(0, h, 0)),
+          R.JointData.spherical(new V(x * scale, y * scale, 0), new V(0, h * scale, 0)),
           p,
           b,
           true,
@@ -266,8 +268,8 @@ export class Fighter {
         if (i === 1) {
           const knee = a.world.createImpulseJoint(
             R.JointData.revolute(
-              new V(0, -0.21, 0),
-              new V(0, 0.21, 0),
+              new V(0, -0.21 * scale, 0),
+              new V(0, 0.21 * scale, 0),
               new V(1, 0, 0),
             ),
             p,
@@ -293,10 +295,10 @@ export class Fighter {
       const center = pos(this.hands[0]).lerp(pos(this.hands[1]), 0.5);
       const ram = a.box(
         "ram",
-        [1.18, 0.23, 0.28],
+        [1.18 * scale, 0.23 * scale, 0.28 * scale],
         center.x,
         center.y,
-        center.z - dir * 0.3,
+        center.z - dir * 0.3 * scale,
         1.8,
         team,
       );
@@ -307,8 +309,8 @@ export class Fighter {
         a.world
           .createImpulseJoint(
             R.JointData.spherical(
-              new V(0, 0, -0.15),
-              new V(i ? 0.44 : -0.44, 0, 0.15),
+              new V(0, 0, -0.15 * scale),
+              new V((i ? 0.44 : -0.44) * scale, 0, 0.15 * scale),
             ),
             hand,
             ram,
@@ -327,8 +329,8 @@ export class Fighter {
     // Extra hand colliders follow the arm servo and resolve physical weapon contacts.
     const attach = (w: number, h: number, d: number, y: number, m: number) => {
       a.world.createCollider(
-        R.ColliderDesc.cuboid(w / 2, h / 2, d / 2)
-          .setTranslation(0, y, 0)
+        R.ColliderDesc.cuboid(w * this.scale / 2, h * this.scale / 2, d * this.scale / 2)
+          .setTranslation(0, y * this.scale, 0)
           .setMass(m)
           .setCollisionGroups(p.collider(0).collisionGroups())
           .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS),
@@ -383,13 +385,14 @@ export class Fighter {
   swingFoot = 0;
   drive() {
     const { tick, rules, world } = this.a;
+    const sc = this.scale;
     const [l, r] = this.inputs;
     const conflict = l.x * r.x + l.z * r.z < 0 || (l.kick && r.kick);
     const recover = this.combat.begin(this, conflict);
     const lean = pos(this.chest).sub(pos(this.pelvis));
     const feet = this.legs.map((b) => pos(b));
     const support = feet.filter(
-      (v) => v.y < Math.min(...feet.map((p) => p.y)) + 0.095,
+      (v) => v.y < Math.min(...feet.map((p) => p.y)) + 0.095 * sc,
     );
     const center = this.parts
       .reduce((v, b) => v.addScaledVector(pos(b), b.mass()), new V())
@@ -401,8 +404,8 @@ export class Fighter {
       (w) => w === "Hammer" || w === "Ram",
     ).length;
     const instability =
-      Math.max(0, Math.hypot(lean.x, lean.z) - 0.23) * 2 +
-      Math.max(0, Math.hypot(center.x - base.x, center.z - base.z) - 0.39) *
+      Math.max(0, Math.hypot(lean.x, lean.z) / sc - 0.23) * 2 +
+      Math.max(0, Math.hypot(center.x - base.x, center.z - base.z) / sc - 0.39) *
         1.3 +
       weight * 0.07 +
       (support.length === 1 ? 0.12 : 0);
@@ -448,10 +451,10 @@ export class Fighter {
         .clone()
         .multiply(new Q().setFromEuler(new Euler(pitch, yaw, roll, "YXZ")));
     const top = pos(this.chest);
-    const ray = new R.Ray(new V(top.x, top.y + 0.3, top.z), new V(0, -1, 0));
+    const ray = new R.Ray(new V(top.x, top.y + 0.3 * sc, top.z), new V(0, -1, 0));
     const ground = world.castRay(
       ray,
-      4,
+      4 * sc,
       true,
       undefined,
       undefined,
@@ -463,7 +466,7 @@ export class Fighter {
         ),
     );
     if (ground && assist) {
-      const error = 1.85 - ground.timeOfImpact;
+      const error = 1.85 * sc - ground.timeOfImpact;
       this.chest.applyImpulse(
         new V(
           0,
@@ -518,12 +521,12 @@ export class Fighter {
       !l.kick &&
       !(cpu && r.kick) &&
       ground &&
-      ground.timeOfImpact < 2.04;
+      ground.timeOfImpact < 2.04 * sc;
     if (!walking) this.strideTick = 0;
     else if (this.strideTick >= 18) {
       const landed =
         pos(this.legs[this.swingFoot]).y <
-        top.y + 0.3 - ground.timeOfImpact + 0.115;
+        top.y + 0.3 * sc - ground.timeOfImpact + 0.115 * sc;
       if (landed || this.strideTick >= 25) {
         this.swingFoot = 1 - this.swingFoot;
         this.strideTick = 0;
@@ -643,7 +646,7 @@ export class Fighter {
             breath +
             input.lift * 0.22,
           -reach * Math.min(1, tick / 14),
-        ).applyQuaternion(rot);
+        ).multiplyScalar(sc).applyQuaternion(rot);
         const correction = offset
           .add(top)
           .sub(pos(hand))
@@ -759,13 +762,14 @@ export class Fighter {
         assist + 0.4,
       );
       servo(foot, rot, assist);
-      if (!this.down && ground && ground.timeOfImpact < 2.2) {
+      if (!this.down && ground && ground.timeOfImpact < 2.2 * sc) {
         if (settled && bend) {
           const stanceFoot = new V(
             s * (0.23 + bend * 0.4),
             0,
             -lead * (0.11 + bend * 0.38),
           )
+            .multiplyScalar(sc)
             .applyQuaternion(rot)
             .add(pos(this.pelvis))
             .sub(pos(foot));
@@ -783,10 +787,10 @@ export class Fighter {
             .sub(v);
           impulse.y = swing
             ? (top.y +
-                0.3 -
+                0.3 * sc -
                 ground.timeOfImpact +
-                0.08 +
-                0.2 * lift -
+                0.08 * sc +
+                0.2 * lift * sc -
                 pos(foot).y) *
                 24 -
               v.y

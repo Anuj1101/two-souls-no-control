@@ -1,4 +1,5 @@
 import { impact } from "./impact.ts";
+import { Vector3 } from "three";
 import type { Weapon } from "../../shared/model.ts";
 import { duel } from "./duel.ts";
 import { Arena, pos, vel } from "./physics.ts";
@@ -27,19 +28,20 @@ export class Match extends Arena {
     if (this.mode === "Boss") {
       const bot = this.fighters[1],
         diff = pos(this.fighters[0].chest).sub(pos(bot.chest));
-      const distance = diff.length();
+      const distance = Math.hypot(diff.x,diff.z);
       bot.yaw = Math.atan2(-diff.x, -diff.z);
       bot.inputs.forEach((i, k) => {
-        i.z = distance > 1 ? -1 : 0;
+        i.z = distance > 1 + (bot.scale-1)*.3 ? -1 : 0;
         i.punch =
-          distance < 1.6 &&
+          distance < 1.6 * bot.scale &&
           this.tick % 80 < 35 &&
           k === Math.floor(this.tick / 80) % 2;
-        i.kick = distance < 1.2 && this.tick % 150 < 12 && k === 1;
+        i.kick = distance < 1.2 * bot.scale && this.tick % 150 < 12 && k === 1;
         i.recover = !!bot.down;
       });
     }
     for (const f of this.fighters) if (f.hp) f.drive();
+    this.separateBodies();
     const speeds = this.bodies.map(vel);
     this.world.step(this.queue);
     // Copy transient Rapier events before changing equipment or joints.
@@ -120,6 +122,23 @@ export class Match extends Arena {
             : this.mode === "Vs CPU"
               ? "CPU wins"
               : "Team B wins";
+    }
+  }
+  /** Horizontal torso spacing, independent of limb contacts or self-collision rules. */
+  separateBodies() {
+    for (let i=0; i<this.fighters.length; i++) for (let j=i+1; j<this.fighters.length; j++) {
+      const a=this.fighters[i], b=this.fighters[j];
+      if (!a.hp || !b.hp || a.down || b.down) continue;
+      const delta=pos(b.pelvis).sub(pos(a.pelvis));
+      if (Math.abs(delta.y)>0.6) continue;
+      delta.y=0;
+      const distance=delta.length(), minimum=.64*(a.scale+b.scale)/2;
+      if(distance>=minimum) continue;
+      const direction=distance>.001?delta.multiplyScalar(1/distance):new Vector3(0,0,1);
+      const closing=vel(a.pelvis).sub(vel(b.pelvis)).dot(direction);
+      const impulse=Math.min(1.4, Math.max(0,(minimum-distance)*7+Math.max(0,closing)*.28));
+      a.pelvis.applyImpulse(direction.clone().multiplyScalar(-impulse),true);
+      b.pelvis.applyImpulse(direction.clone().multiplyScalar(impulse),true);
     }
   }
   frame(): Frame {

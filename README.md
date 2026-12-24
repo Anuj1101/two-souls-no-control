@@ -138,3 +138,27 @@ The loadout preview shows the selected guard. Each arm follows its equipped weap
 - Added a lit city environment with textured stone paving, building silhouettes and window bays, plus yard and harbor-inspired variations. Exterior scenery is decorative and does not alter collision rules.
 - Replaced the shared robot armor silhouette with six original human-inspired fighter designs, with distinct facial features, hair, outfit colors, clothing and body proportions. Physics remains responsible for each limb's live motion, not a canned animation that could override player input.
 - No collision shapes or attack tuning were changed for fighters. Limb roles, character picks and loadouts remain compatible.
+
+## v1.0.5 lightweight avatar pass
+
+- Adopted the user-supplied blocky playground model: a shared box geometry, original 128×128 canvas face and garment textures, and fixed head-mounted wigs. All existing split-limb player controls and the 15-part articulated physics rig remain intact.
+- Six palette/face/hair combinations use the same low-poly geometry. Mixed player halves remain visible, and the boss uses a dark armor pattern rather than a separate high-poly mesh.
+- Boss mode and the final campaign opponent are 25% larger: their body colliders, joint anchor offsets and visual mesh share the same scale. Normal fighter collision sizes and controls are unchanged.
+- A bounded horizontal pelvis-spacing impulse keeps upright opposing fighters from clipping into one another, while limb hits, weapon contacts and grabs still operate.
+- Existing match memory and local campaign progress remain unchanged; no database credentials or service needed.
+
+## v1.1.0 release candidate — direct web and portal builds
+
+- Play as a guest without an account; guest campaign stars stay in the browser. When `MONGODB_URI` is configured, register/log in with a username and a password of 12 or more characters. Passwords are salted and hashed with scrypt; opaque revocable session tokens are stored hashed with a seven-day TTL and delivered via an HttpOnly SameSite cookie. Account progress is awarded by the server when a campaign level completes. No email, advertising identifiers or personal names are needed. No credentials belong in Git.
+- Accounts use a single persistent MongoDB client and the dedicated `two_souls` database (`users`, `sessions`); unique indexes for login names/session tokens and TTL for sessions. For this initial low-traffic single instance, use a small 10-connection pool; observe actual concurrency before scaling. Database setup failure does not prevent guest play. Login requires same-origin deployment; build client and server together and omit `CLIENT_ORIGIN`. Set `PORTAL_ORIGINS` to the exact verified external game iframe HTTPS origins if a portal is approved.
+- Direct deployment: `npm ci && npm run build:client && npm run build:server`, `npm run start:server`. `/health` reports whether account storage is ready. Provide `MONGODB_URI` only via the host's secret environment variable and optional `MONGODB_DB=two_souls`. MongoDB user needs access only to this database. Before enabling login publicly, verify real Atlas signup, login, logout, persisted campaign progress, restart, and error handling. Portal builds should use `VITE_PORTAL_MODE=true` and `VITE_SERVER_URL=https://<approved-server>`; they use guest entry to comply with external portal account policies, no external trackers or ads. Vite asset paths are relative for iframe embedding. Do not publish a portal build until the target hosting origin is explicitly allowed and verified for Socket.IO.
+- CrazyGames: start with Basic Launch, no ad code and no revenue promised; Full Launch requires their SDK/QA. Keep controls and matchmaking unchanged. Test an actual submitted iframe, Chrome/Edge and responsive sizes; check resource limits, asset distribution rights, and portal terms. Existing Render services and `main` remain unchanged pending release verification.
+
+Release ownership and asset verification: see `NOTICE.md`.
+
+Developer branding: AZ Souls (independent developer label; no claim of company registration).
+
+## Input compatibility
+
+- Desktop: existing keyboard/mouse mappings are unchanged. Standard browser-mapped gamepads use the left stick for movement, right stick for aim, A/Cross punch, B/Circle kick, X/Square grab, Y/Triangle jump, LB guard, RB recovery, LT charge, RT finish, D-pad down gear. Solo: X/Square strikes the right hand, RT right charge, left/right stick click grab, D-pad up finish, down/right gear. Local shared-keyboard play supports two standard gamepads, one per soul. Start pauses local play. D-pad up/down focus buttons; A/Cross selects focused menu controls.
+- Phones/tablets: responsive touch joystick, separate strike buttons and action pad. Landscape recommended; touch releases and pointer cancellations clear input. Same-phone two-human play is best with two external gamepads; solo and online modes support touch. Actual phone/browser and physical controller compatibility still require device QA; browser emulation does not guarantee hardware performance.

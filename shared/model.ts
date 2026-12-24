@@ -2,6 +2,7 @@
 export const ARENA_SIZE = 22;
 export const ARENA_HALF = ARENA_SIZE / 2;
 // Campaign encounter geometry remains tuned to the original size.
+export const bossScale = (mode: string, level: number, team: number) => team > 0 && (mode === "Boss" || (mode === "Campaign" && level === 10)) ? 1.25 : 1;
 export const arenaSize = (mode: string) => mode === "Campaign" ? 16 : ARENA_SIZE;
 export const defaults = {
   profile: "Balanced",

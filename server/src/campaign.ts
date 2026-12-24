@@ -18,7 +18,7 @@ export function campaign(a: Arena) {
   for (const b of bots) {
     if (!b.hp) continue;
     const diff = pos(hero.chest).sub(pos(b.chest)),
-      dist = diff.length();
+      dist = b.scale > 1 ? Math.hypot(diff.x,diff.z) : diff.length();
     b.yaw = Math.atan2(-diff.x, -diff.z);
     const rage = L === 10 && b.hp < b.maxHp * 0.5;
     const cycle = rage ? 32 : [0, 126, 69, 77, 96, 83, 62, 43, 85, 58, 55][L];
@@ -29,7 +29,7 @@ export function campaign(a: Arena) {
       i.z = dist > 1.08 ? -(L === 1 ? 0.44 : L === 5 ? 0.6 : 0.85) : 0;
       i.recover = !!b.down;
       if (L === 6) i.x = Math.sin(t * 0.065) * 0.66;
-      if (dist > 1.65) continue;
+      if (dist > 1.65*b.scale) continue;
       const hit = phase < 13 && turn;
       i.punch = hit || (L === 2 && !turn && phase >= 20 && phase < 31);
       i.kick = (L === 3 && hit) || (rage && !turn && phase < 9);

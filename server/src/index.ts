@@ -1,6 +1,7 @@
 import { pair } from "../../shared/roster.ts";
 import { validPick } from "../../shared/roster.ts";
 import express from "express";
+import { accountRouter, connectAccounts, type Accounts } from "./accounts.ts";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { Server, Socket } from "socket.io";
@@ -16,10 +17,13 @@ import {
   type Room,
   type Input,
 } from "../../shared/model.ts";
-const origins = (
-  process.env.CLIENT_ORIGIN || "http://localhost:5173,http://127.0.0.1:5173"
-)
+const origins = [
+  process.env.CLIENT_ORIGIN || "http://localhost:5173,http://127.0.0.1:5173",
+  process.env.PORTAL_ORIGINS || "",
+]
+  .join(",")
   .split(",")
+  .filter((value) => value.trim())
   .map((value) => new URL(value.trim()).origin);
 const app = express(),
   http = createServer(app),
@@ -40,7 +44,17 @@ const app = express(),
       );
     },
   });
-app.get("/health", (_, res) => res.json({ ok: true }));
+// Render's reverse proxy terminates HTTPS. Trust only a single proxy hop.
+if (process.env.RENDER === "true") app.set("trust proxy", 1);
+let accounts: Accounts | undefined;
+void connectAccounts().then((value) => {
+  accounts = value;
+});
+app.use(
+  "/api/account",
+  accountRouter(() => accounts),
+);
+app.get("/health", (_, res) => res.json({ ok: true, accounts: !!accounts }));
 if (!process.env.CLIENT_ORIGIN) app.use(express.static("client/dist"));
 const stride = Math.max(
   1,
@@ -99,6 +113,18 @@ class Table {
   }
 }
 const rooms = new Map<string, Table>();
+io.use(async (s, next) => {
+  try {
+    const user = await accounts?.fromCookie(s.request.headers.cookie);
+    if (user) {
+      s.data.accountId = user._id;
+      s.data.accountStars = accounts?.profile(user).stars;
+    }
+  } catch {
+    /* Database outages never prevent guest play. */
+  }
+  next();
+});
 io.on("connection", (s: Socket) => {
   let t: Table | undefined,
     seat = -1;
@@ -142,6 +168,8 @@ io.on("connection", (s: Socket) => {
     }
     if (t || !modes.includes(mode) || (local && mode === modes[1]))
       return fail("Invalid mode");
+    if (rooms.size >= (Number(process.env.MAX_ROOMS) || 100))
+      return fail("Arena busy. Try again soon.");
     let code: string;
     do {
       code = randomBytes(3).toString("hex").toUpperCase();
@@ -162,6 +190,12 @@ io.on("connection", (s: Socket) => {
       config.level = Number.isInteger(rules?.level)
         ? clamp(rules.level, 1, levels.length)
         : 1;
+      if (
+        s.data.accountId &&
+        config.level > 1 &&
+        !s.data.accountStars?.[config.level - 2]
+      )
+        return fail("Complete the previous campaign level first");
       config.solo = local === true && rules?.solo === true;
     }
     if (mode === "Vs CPU") {
@@ -424,6 +458,33 @@ setInterval(() => {
         if (g.result) {
           channel.emit("frame", g.frame());
           t.sent = true;
+          if (accounts && d.mode === "Campaign" && g.stars) {
+            const stars = g.stars,
+              level = d.rules.level;
+            for (const id of d.seats) {
+              const player = io.sockets.sockets.get(id);
+              const uid = player?.data.accountId;
+              if (player && uid) {
+                const store = accounts;
+                void store
+                  .fromCookie(player.request.headers.cookie)
+                  .then(async (user) => {
+                    if (!user || !user._id.equals(uid)) {
+                      player.emit("accountProgress", level, stars, false);
+                      return;
+                    }
+                    await store.award(uid, level, stars);
+                    const saved = player.data.accountStars ?? [];
+                    saved[level - 1] = Math.max(saved[level - 1] || 0, stars);
+                    player.data.accountStars = saved;
+                    player.emit("accountProgress", level, stars, true);
+                  })
+                  .catch(() =>
+                    player.emit("accountProgress", level, stars, false),
+                  );
+              }
+            }
+          }
         } else channel.volatile.emit("frame", g.frame());
       }
     }

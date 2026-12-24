@@ -1,3 +1,9 @@
+import {
+  controllerCommands,
+  down as padDown,
+  mergeController,
+  standardPads,
+} from "./gamepad";
 import { audioState, combatAudio } from "./audio";
 export { sound } from "./audio";
 import { create } from "zustand";
@@ -186,9 +192,58 @@ export function controls(keys: string[][]) {
       lift: +k[12] - +k[13] || (!n ? y : 0),
     };
   };
+  let previousButtons = new Set<number>();
+  const readPads = () => {
+    try {
+      return standardPads(Array.from(navigator.getGamepads?.() ?? []));
+    } catch {
+      return [];
+    }
+  };
   const send = (urgent = false) => {
     const { room, frame, seat } = useGame.getState();
-    if (!socket.connected || !room || room.paused || !frame || frame.result)
+    const pads = document.hidden ? [] : readPads();
+    const pad = pads[0];
+    const next = new Set<number>();
+    if (pad)
+      for (let i = 0; i < pad.buttons.length; i++)
+        if (padDown(pad, i)) next.add(i);
+    const edge = (n: number) => next.has(n) && !previousButtons.has(n);
+    if (room?.local && frame && !frame.result && edge(9)) {
+      reset();
+      socket.emit("pause");
+      previousButtons = next;
+      return;
+    }
+    if (!room || !frame || frame.result || room.paused) {
+      const controls = Array.from(
+        document.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
+      ).filter(
+        (b) =>
+          b.getClientRects().length > 0 &&
+          getComputedStyle(b).visibility !== "hidden",
+      );
+      if ((edge(12) || edge(13)) && controls.length) {
+        const current = controls.indexOf(
+          document.activeElement as HTMLButtonElement,
+        );
+        controls[
+          (current + (edge(12) ? controls.length - 1 : 1) + controls.length) %
+            controls.length
+        ]?.focus();
+      }
+      if (edge(0) && document.activeElement instanceof HTMLButtonElement)
+        document.activeElement.click();
+    }
+    previousButtons = next;
+    if (
+      !socket.connected ||
+      !room ||
+      room.paused ||
+      !frame ||
+      frame.result ||
+      document.hidden
+    )
       return;
     const first = read(room.local && !room.rules.solo ? 1 : 0);
     const other = room.local
@@ -201,6 +256,13 @@ export function controls(keys: string[][]) {
       other.heavy = pressed.has("KeyN");
       other.swap = pressed.has("Period");
     }
+    const [padFirst, padOther] = controllerCommands(
+      pads,
+      room.local,
+      room.rules.solo,
+    );
+    mergeController(first, padFirst);
+    if (other) mergeController(other, padOther);
     for (const side of [0, 1]) {
       const cmd = room.local
         ? side === 0

@@ -25,6 +25,9 @@ export function Pad({
   const { ping, signal } = useGame();
   const [xy, set] = useState([0, 0]);
   useEffect(() => releaseStrikes, []);
+  useEffect(() => {
+    if (!room.local) select(seat % 2);
+  }, [room.local, seat]);
   function steer(e: PointerEvent<HTMLDivElement>) {
     const r = e.currentTarget.getBoundingClientRect();
     let x = ((e.clientX - r.left) * 2) / r.width - 1,
@@ -34,7 +37,7 @@ export function Pad({
     z /= n;
     set([x, z]);
     touch.forEach((v, i) => {
-      if (!room.rules.solo || !i) {
+      if (room.rules.solo ? !i : room.local ? i === side : i === seat % 2) {
         v.x = x;
         v.z = z;
       }
@@ -87,12 +90,22 @@ export function Pad({
       )}
       <div
         className="stick"
+        aria-label="Touch movement joystick"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           steer(e);
         }}
         onPointerMove={(e) => {
           if (e.currentTarget.hasPointerCapture(e.pointerId)) steer(e);
+        }}
+        onPointerUp={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId))
+            e.currentTarget.releasePointerCapture(e.pointerId);
+        }}
+        onPointerCancel={() => {
+          set([0, 0]);
+          touch.forEach((v) => (v.x = v.z = 0));
+          flush();
         }}
         onLostPointerCapture={() => {
           set([0, 0]);
@@ -123,6 +136,14 @@ export function Pad({
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               touch[side][key] = true;
+              flush();
+            }}
+            onPointerUp={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId))
+                e.currentTarget.releasePointerCapture(e.pointerId);
+            }}
+            onPointerCancel={() => {
+              touch[side][key] = false;
               flush();
             }}
             onLostPointerCapture={() => {

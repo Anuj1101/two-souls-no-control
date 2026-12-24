@@ -1,5 +1,5 @@
 import { Environment, StoneFloor } from "./Environment";
-import { arenaSize } from "../../shared/model";
+import { arenaSize, bossScale } from "../../shared/model";
 import { stance } from "../../shared/stance";
 import type { Weapon } from "../../shared/model";
 import { Anatomy } from "./Fighter";
@@ -45,8 +45,8 @@ function Part({
   size,
   team,
   weapon,
-  ids = [0, 1],
-}: Shape & { ids?: number[] }) {
+  ids = [0, 1], bossStyle = false, bodyScale = 1,
+}: Shape & { ids?: number[]; bossStyle?: boolean; bodyScale?: number }) {
   if (name === "ram")
     return (
       <>
@@ -82,7 +82,7 @@ function Part({
     );
   }
   return (
-    <>
+    <group scale={name === "loot" ? 1 : bodyScale}>
       {name !== "loot" && (
         <Anatomy
           name={name}
@@ -90,6 +90,7 @@ function Part({
           team={team}
           left={ids[0]}
           right={ids[1]}
+          bossStyle={bossStyle}
         />
       )}
       {weapon === "Sword" && (
@@ -111,7 +112,7 @@ function Part({
           <Box size={[0.4, 0.06, 0.42]} p={[0, -0.27, 0]} color={color} />
         </>
       )}
-    </>
+    </group>
   );
 }
 function Hero({
@@ -305,6 +306,8 @@ function World() {
                     : s.weapon
                 }
                 ids={s.team >= 0 ? pair(room, s.team) : undefined}
+                bodyScale={bossScale(room.mode, room.rules.level, s.team)}
+                bossStyle={bossScale(room.mode, room.rules.level, s.team) > 1}
               />
             </group>
           </group>

@@ -52,7 +52,7 @@ export function sound() {
     music.connect(limiter);
     effects.connect(limiter);
     for (const name of ["punch", "steel", "rush", "arena"] as const) {
-      fetch("/audio/" + name + ".mp3")
+      fetch(new URL("audio/" + name + ".mp3", document.baseURI))
         .then((r) => {
           if (!r.ok) throw Error();
           return r.arrayBuffer();

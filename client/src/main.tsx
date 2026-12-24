@@ -1,3 +1,4 @@
+import { Account, accountSession, portalMode, type Profile } from "./Account";
 import { Mixer } from "./Mixer";
 import { Punches } from "./Punches";
 import { Picker } from "./Picker";
@@ -50,18 +51,83 @@ function App() {
     const id = setInterval(() => time(Date.now()), 150);
     return () => clearInterval(id);
   }, []);
-  const [stars, setStars] = useState<number[]>(() =>
-    JSON.parse(localStorage.soulStars || "[]"),
+  const [guest, setGuest] = useState(
+    portalMode || sessionStorage.soulsGuest === "true",
   );
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [accountAvailable, setAccountAvailable] = useState(false);
+  const [guestStars, setGuestStars] = useState<number[]>(() => {
+    try {
+      const v = JSON.parse(localStorage.soulStars || "[]");
+      return Array.isArray(v)
+        ? v.map((x) => Math.max(0, Math.min(3, Number(x) || 0)))
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  const [accountStars, setAccountStars] = useState<number[]>([]);
+  const [saveStatus, setSaveStatus] = useState("");
+  const stars = profile ? accountStars : guestStars;
+  const chooseGuest = () => {
+    sessionStorage.soulsGuest = "true";
+    setGuest(true);
+  };
+  const changeProfile = (p: Profile | null) => {
+    setSaveStatus("");
+    setProfile(p);
+    setAccountStars(p?.stars ?? []);
+    if (p) {
+      sessionStorage.removeItem("soulsGuest");
+      setGuest(false);
+    }
+  };
+  useEffect(() => {
+    let alive = true;
+    void accountSession().then((r) => {
+      if (alive) {
+        setAccountAvailable(r.available);
+        changeProfile(r.profile);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  useEffect(() => {
+    const result = (level: number, won: number, ok: boolean) => {
+      if (!ok) {
+        setSaveStatus(
+          "Campaign progress could not be saved. Please retry this level when connected.",
+        );
+        return;
+      }
+      setAccountStars((prev) => {
+        const next = [...prev];
+        next[level - 1] = Math.max(next[level - 1] || 0, won);
+        return next;
+      });
+      setSaveStatus("Campaign progress saved.");
+    };
+    socket.on("accountProgress", result);
+    return () => {
+      socket.off("accountProgress", result);
+    };
+  }, []);
   useEffect(() => {
     if (!frame?.stars || !room) return;
-    const next = [...stars],
-      i = room.rules.level - 1;
-    next[i] = Math.max(next[i] || 0, frame.stars);
-    localStorage.soulStars = JSON.stringify(next);
-    setStars(next);
+    const i = room.rules.level - 1,
+      won = frame.stars;
+    if (profile) return; // Account progress is confirmed by the server, never a client write.
+    setGuestStars((prev) => {
+      const next = [...prev];
+      next[i] = Math.max(next[i] || 0, won);
+      localStorage.soulStars = JSON.stringify(next);
+      return next;
+    });
   }, [frame]);
   const create = (local: boolean, solo = false) => {
+    if (!profile) chooseGuest();
     sound();
     socket.emit("create", mode, local, { ...rules, solo, picks });
   };
@@ -90,10 +156,15 @@ function App() {
   return (
     <main onContextMenu={(e) => e.preventDefault()}>
       {error && <aside>{error}</aside>}
+      {profile && saveStatus && (
+        <div className="save-status" role="status">
+          {saveStatus}
+        </div>
+      )}
       {!room ? (
         <div className="shell">
           <header>
-            <b>◩ &nbsp; SOUL LAB</b>
+            <b>◩ &nbsp; AZ SOULS</b>
             <Mixer />
           </header>
           {!tab ? (
@@ -103,6 +174,7 @@ function App() {
                 <Scene play={false} ids={picks} />
               </div>
               <article>
+                <small className="studio-credit">AZ SOULS PRESENTS</small>
                 <small>● &nbsp; CO-OP PHYSICS BRAWLER</small>
                 <h1>
                   TWO SOULS
@@ -110,12 +182,27 @@ function App() {
                   <em>NO CONTROL</em>
                 </h1>
                 <p>Two players. One body. Absolute chaos.</p>
-                <button className="primary" onClick={() => page("Play")}>
+                <Account
+                  profile={profile}
+                  available={accountAvailable}
+                  onProfile={changeProfile}
+                  guest={guest}
+                  onGuest={chooseGuest}
+                />
+
+                <button
+                  className="primary"
+                  onClick={() => {
+                    if (!profile) chooseGuest();
+                    page("Play");
+                  }}
+                >
                   Play &nbsp; →
                 </button>
                 <div className="flex gap-2 mt-2">
                   <button
                     onClick={() => {
+                      if (!profile) chooseGuest();
                       sound();
                       socket.emit("create", "Duo vs Duo", false, {}, true);
                     }}
@@ -363,6 +450,18 @@ function App() {
                 </>
               ) : tab === "Controls" ? (
                 <>
+                  <h3>Touch & gamepad</h3>
+                  <p>
+                    Phone: use the movement stick and on-screen action buttons;
+                    best in landscape. Standard Xbox-style or PlayStation-style
+                    gamepads: left stick move, right stick aim, A/Cross punch,
+                    B/Circle kick, Y/Triangle jump, LB guard, RB recover, LT
+                    charge. Online X/Square grab, RT finish. Solo X/Square
+                    right-hand strike, RT right-hand charge, stick clicks grab,
+                    D-pad up finish, down/right pickup. Start pauses local
+                    matches. Local two-player: connect one standard controller
+                    per soul. D-pad up/down focuses menu buttons and A selects.
+                  </p>
                   <p>
                     Walk together to advance. Move one leg to turn. Aim with the
                     mouse online. Hold grab near a target and punch to throw.
@@ -426,6 +525,7 @@ function App() {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
+                    if (!profile) chooseGuest();
                     sound();
                     socket.emit("join", code.trim().toUpperCase());
                   }}
@@ -663,7 +763,7 @@ function App() {
           ) : null}
         </div>
       )}
-      <span className="game-version">v1.0.4</span>
+      <span className="game-version">v1.1.0-rc.2</span>
     </main>
   );
 }
