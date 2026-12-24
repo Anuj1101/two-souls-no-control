@@ -550,102 +550,118 @@ function App() {
           </footer>
         </div>
       ) : !frame ? (
-        <section className="panel">
-          <button className="back" onClick={leave}>
-            ← Leave
-          </button>
-          <small>
-            {room.queue ? "Public queue · " : ""}
-            {room.mode} · Room code
-          </small>
-          <Mixer />
-          <h2>{room.code}</h2>
-          <p>
-            {room.mode === "Campaign" && levels[room.rules.level - 1] + " · "}
-            {room.rules.left} / {room.rules.right}
-          </p>
-          <Picker
-            kit={[room.rules.left, room.rules.right]}
-            ids={pair(room, seat >> 1)}
-            seat={seat % 2}
-            locked={room.ready[seat]}
-            change={(_, id) => socket.emit("pick", id)}
-          />
-          {room.seats.some((id) => !id) && (
-            <div className="my-3">
-              {room.host === seat ? (
-                <button
-                  className={room.fillAI ? "selected" : ""}
-                  aria-pressed={!!room.fillAI}
-                  onClick={() => socket.emit("fillAI", !room.fillAI)}
-                >
-                  Fill with AI{room.fillAI ? " ✓" : ""}
-                </button>
-              ) : (
-                <small>
-                  {room.fillAI
-                    ? "AI fill enabled"
-                    : "Waiting for players · Host can fill with AI"}
-                </small>
-              )}
-              {room.fillAI && (
-                <div className="text-sm mt-2">
-                  AI takes empty seats when everyone is ready. Friends can join
-                  by code during the fight.
+        <section className="panel room-panel">
+          <div className="room-heading">
+            <button className="back" onClick={leave}>
+              ← Leave
+            </button>
+            <small>
+              {room.queue ? "Public queue · " : ""}
+              {room.mode} · Room code
+            </small>
+            <h2>{room.code}</h2>
+          </div>
+          <div className="room-layout">
+            <div className="room-options">
+              <p>
+                {room.mode === "Campaign" &&
+                  levels[room.rules.level - 1] + " · "}
+                {room.rules.left} / {room.rules.right}
+              </p>
+              {room.seats.some((id) => !id) && (
+                <div className="room-ai">
+                  {room.host === seat ? (
+                    <button
+                      className={room.fillAI ? "selected" : ""}
+                      aria-pressed={!!room.fillAI}
+                      onClick={() => socket.emit("fillAI", !room.fillAI)}
+                    >
+                      Fill with AI{room.fillAI ? " ✓" : ""}
+                    </button>
+                  ) : (
+                    <small>
+                      {room.fillAI
+                        ? "AI fill enabled"
+                        : "Waiting for players · Host can fill with AI"}
+                    </small>
+                  )}
+                  {room.fillAI && (
+                    <div className="room-ai-tip">
+                      AI takes empty seats when everyone is ready. Friends can
+                      join by code during the fight.
+                    </div>
+                  )}
                 </div>
               )}
+              <div className="room-seats">
+                {room.seats.map((id, i) => (
+                  <label key={i}>
+                    <b className={i % 2 ? "red" : "blue"}>
+                      {role(i)} {id && roster[room.picks?.[i] ?? i].name}{" "}
+                      {seat === i ? "· YOU" : ""}{" "}
+                      {room.host === i && id ? " · HOST" : ""}
+                      {!id && room.fillAI ? " · AI" : ""}
+                    </b>
+                    {!id ? (
+                      (room.expires?.[i] ?? 0) > now ? (
+                        "Reserved · " +
+                        Math.ceil((room.expires![i] - now) / 1000) +
+                        "s"
+                      ) : (
+                        <button onClick={() => socket.emit("moveSeat", i)}>
+                          Take seat
+                        </button>
+                      )
+                    ) : i !== seat ? (
+                      <button onClick={() => socket.emit("moveSeat", i)}>
+                        {room.swaps?.[i] === seat
+                          ? "Accept swap"
+                          : room.swaps?.[seat] === i
+                            ? "Cancel swap"
+                            : room.ready[i]
+                              ? "Ready · Swap"
+                              : "Swap"}
+                      </button>
+                    ) : room.ready[i] ? (
+                      "Ready ✓"
+                    ) : (
+                      "Joined"
+                    )}
+                  </label>
+                ))}
+              </div>
+              <button className="primary" onClick={ready}>
+                {room.ready[seat]
+                  ? "Cancel ready"
+                  : room.fillAI &&
+                      room.seats.every(
+                        (id, i) => !id || i === seat || room.ready[i],
+                      ) &&
+                      room.seats.some((id) => !id)
+                    ? "Start with AI"
+                    : "Ready"}
+              </button>
+              <details className="room-advanced">
+                <summary>Advanced ⚙</summary>
+                <Mixer />
+                <p>
+                  WASD to move · Mouse to aim · LMB punch · RMB grab · F kick ·
+                  Shift guard · Space jump · R recover
+                </p>
+                <FightingStyles />
+              </details>
             </div>
-          )}
-          {room.seats.map((id, i) => (
-            <label key={i}>
-              <b className={i % 2 ? "red" : "blue"}>
-                {role(i)} {id && roster[room.picks?.[i] ?? i].name}{" "}
-                {seat === i ? "· YOU" : ""}{" "}
-                {room.host === i && id ? " · HOST" : ""}
-                {!id && room.fillAI ? " · AI" : ""}
-              </b>
-              {!id ? (
-                (room.expires?.[i] ?? 0) > now ? (
-                  "Reserved · " +
-                  Math.ceil((room.expires![i] - now) / 1000) +
-                  "s"
-                ) : (
-                  <button onClick={() => socket.emit("moveSeat", i)}>
-                    Take seat
-                  </button>
-                )
-              ) : i !== seat ? (
-                <button onClick={() => socket.emit("moveSeat", i)}>
-                  {room.swaps?.[i] === seat
-                    ? "Accept swap"
-                    : room.swaps?.[seat] === i
-                      ? "Cancel swap"
-                      : room.ready[i]
-                        ? "Ready · Swap"
-                        : "Swap"}
-                </button>
-              ) : room.ready[i] ? (
-                "Ready ✓"
-              ) : (
-                "Joined"
-              )}
-            </label>
-          ))}
-          <p>
-            WASD to move · Mouse to aim · LMB punch · RMB grab · F kick · Shift
-            guard · Space jump · R recover
-          </p>
-          <button className="primary" onClick={ready}>
-            {room.ready[seat]
-              ? "Cancel ready"
-              : room.fillAI &&
-                  room.seats.every(
-                    (id, i) => !id || i === seat || room.ready[i],
-                  ) &&
-                  room.seats.some((id) => !id)
-                ? "Start with AI"
-                : "Ready"}
-          </button>
+            <div className="room-character">
+              <Picker
+                compact
+                kit={[room.rules.left, room.rules.right]}
+                ids={pair(room, seat >> 1)}
+                seat={seat % 2}
+                locked={room.ready[seat]}
+                change={(_, id) => socket.emit("pick", id)}
+              />
+            </div>
+          </div>
         </section>
       ) : (
         <div className={room.rules.solo ? "arena solo-arena" : "arena"}>
@@ -735,17 +751,37 @@ function App() {
           {frame.result ? (
             <section className="panel overlay">
               <h2>{frame.result}</h2>
-              {frame.combat?.map(
-                ({ summary: s }, i) =>
-                  s && (
-                    <p key={i}>
-                      Team {String.fromCharCode(65 + i)} ·{" "}
-                      {Math.round((100 * s.hits) / Math.max(1, s.attempts))}%
-                      accuracy ({s.hits}/{s.attempts}) · {s.dealt} damage ·{" "}
-                      {s.self} self · {s.blocks} blocks · {s.parries} parries ·
-                      Best combo {s.best}
-                    </p>
-                  ),
+              {room.rules.solo ? (
+                <details className="match-details">
+                  <summary>Match stats</summary>
+                  {frame.combat?.map(
+                    ({ summary: s }, i) =>
+                      s && (
+                        <p key={i}>
+                          Team {String.fromCharCode(65 + i)} ·{" "}
+                          {Math.round((100 * s.hits) / Math.max(1, s.attempts))}
+                          % accuracy ({s.hits}/{s.attempts}) · {s.dealt} damage
+                          · {s.self} self · {s.blocks} blocks · {s.parries}{" "}
+                          parries · Best combo {s.best}
+                        </p>
+                      ),
+                  )}
+                </details>
+              ) : (
+                <>
+                  {frame.combat?.map(
+                    ({ summary: s }, i) =>
+                      s && (
+                        <p key={i}>
+                          Team {String.fromCharCode(65 + i)} ·{" "}
+                          {Math.round((100 * s.hits) / Math.max(1, s.attempts))}
+                          % accuracy ({s.hits}/{s.attempts}) · {s.dealt} damage
+                          · {s.self} self · {s.blocks} blocks · {s.parries}{" "}
+                          parries · Best combo {s.best}
+                        </p>
+                      ),
+                  )}
+                </>
               )}
               {!!frame.stars && (
                 <p>
@@ -773,7 +809,7 @@ function App() {
           ) : null}
         </div>
       )}
-      <span className="game-version">v1.1.0-rc.3</span>
+      <span className="game-version">v1.1.0-rc.4</span>
     </main>
   );
 }
