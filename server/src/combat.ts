@@ -5,6 +5,7 @@ import { duel } from "./duel.ts";
 import { Arena, pos, vel } from "./physics.ts";
 import { campaign } from "./campaign.ts";
 import { gear, type Frame } from "../../shared/model.ts";
+import { bodyMinimum, fighterDistance, idle, spacingMove, stanceRange, strikeRange } from "./spacing.ts";
 export class Match extends Arena {
   stars = 0;
   rightPunch = false;
@@ -28,7 +29,7 @@ export class Match extends Arena {
     if (this.mode === "Boss") {
       const bot = this.fighters[1],
         diff = pos(this.fighters[0].chest).sub(pos(bot.chest));
-      const distance = Math.hypot(diff.x, diff.z);
+      const distance = fighterDistance(this.fighters[0], bot);
       bot.yaw = Math.atan2(-diff.x, -diff.z);
       if (this.rules.solo && distance > 0.15) {
         const hero = this.fighters[0];
@@ -38,17 +39,46 @@ export class Match extends Arena {
           Math.min(0.105, Math.atan2(Math.sin(angle), Math.cos(angle))),
         );
       }
+      const phase = this.tick % 100;
+      const lead = Math.floor(this.tick / 100) % 2;
+      const reach = strikeRange(bot.loadout[lead]);
       bot.inputs.forEach((i, k) => {
-        i.z = distance > 1 + (bot.scale - 1) * 0.3 ? -1 : 0;
-        i.punch =
-          distance < 1.6 * bot.scale &&
-          this.tick % 80 < 35 &&
-          k === Math.floor(this.tick / 80) % 2;
-        i.kick = distance < 1.2 * bot.scale && this.tick % 150 < 12 && k === 1;
+        i.z = spacingMove(distance, phase < 56 ? reach : stanceRange, 0.85);
+        i.punch = distance < reach + 0.15 && phase >= 14 && phase < 38 && k === lead;
+        i.kick = distance < 1.25 && phase >= 38 && phase < 45 && k === 1;
         i.recover = !!bot.down;
       });
     }
-    for (const f of this.fighters) if (f.hp) f.drive();
+    for (const f of this.fighters) if (f.hp) {
+      // Only neutral solo movement receives footwork assistance. WASD/touch/gamepad
+      // movement overrides it immediately; duo retains the original limb controls.
+      const [l, r] = f.inputs;
+      let footwork: { x: number; z: number } | undefined;
+      if (this.rules.solo && f.team === 0 && !l.x && !l.z && !r.x && !r.z &&
+          !f.down && !f.held.some(Boolean) && !l.grab && !r.grab && !l.jump && !r.jump) {
+        const opponent = this.fighters.filter(v => v !== f && v.hp && !v.down)
+          .sort((a,b) => fighterDistance(f,a)-fighterDistance(f,b))[0];
+        if (opponent) {
+          const dist = fighterDistance(f, opponent);
+          const action = f.combat.sides.find(s => s.end > this.tick || s.charging);
+          const recovery = action && this.tick >= action.activeEnd && !action.charging;
+          const attacking = !recovery && (action || l.punch || r.punch || l.kick || r.kick || l.heavy || r.heavy);
+          const lead = l.kick || l.punch || l.heavy ? 0 : 1;
+          const reach = strikeRange(f.loadout[lead], action?.kick || l.kick || r.kick);
+          const recent = f.combat.sides.some(s => s.id > 0 && this.tick - s.end < 24);
+          const opponentClosing = opponent.inputs.some(i => i.z < -0.05 || i.punch || i.kick);
+          const target = attacking ? reach : recent || !opponentClosing ? stanceRange : 0.92;
+          // Don't chase a distant enemy just because the player released movement.
+          if (dist < target - 0.09 || (attacking && dist < stanceRange + 0.18)) {
+            const toward = pos(opponent.chest).sub(pos(f.chest));
+            toward.y = 0;
+            toward.normalize().multiplyScalar(-spacingMove(dist,target,0.65));
+            footwork = {x: toward.x * Math.cos(f.yaw) - toward.z * Math.sin(f.yaw), z: toward.x * Math.sin(f.yaw) + toward.z * Math.cos(f.yaw)};
+          }
+        }
+      }
+      f.drive(footwork);
+    }
     this.separateBodies();
     const speeds = this.bodies.map(vel);
     // Real swept hand contacts assist solo punches only. Avoid losing a valid hit
@@ -192,7 +222,7 @@ export class Match extends Arena {
         if (Math.abs(delta.y) > 0.6) continue;
         delta.y = 0;
         const distance = delta.length(),
-          minimum = (0.54 * (a.scale + b.scale)) / 2;
+          minimum = ((this.mode === "Duo vs Duo" && idle(a) && idle(b) ? 1.42 : bodyMinimum) * (a.scale + b.scale)) / 2;
         if (distance >= minimum) continue;
         const direction =
           distance > 0.001
@@ -201,7 +231,7 @@ export class Match extends Arena {
         const closing = vel(a.pelvis).sub(vel(b.pelvis)).dot(direction);
         const impulse = Math.min(
           0.95,
-          Math.max(0, (minimum - distance) * 6 + Math.max(0, closing) * 0.22),
+          Math.max(0, (minimum - distance) * (minimum > 1.2 ? 2.4 : 7) + Math.max(0, closing) * 0.28),
         );
         a.pelvis.applyImpulse(direction.clone().multiplyScalar(-impulse), true);
         b.pelvis.applyImpulse(direction.clone().multiplyScalar(impulse), true);

@@ -110,6 +110,9 @@ test("ATK-04 charged release, extra cost and vulnerability", () => {
   times(15);
   assert.ok(a.energy < 85);
   assert.ok(a.combat.sides[0].strength > 0.5);
+  // Test charged damage at an actual melee distance instead of the three-unit spawn gap.
+  const shift = pos(a.chest).add(new V(0, 0, -1)).sub(pos(b.chest));
+  for (const part of b.parts) part.setTranslation(pos(part).add(shift), true);
   hit();
   assert.ok(b.hp < 284);
   m.close();

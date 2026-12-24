@@ -393,10 +393,11 @@ export class Fighter {
   jumpAt = 0;
   strideTick = 0;
   swingFoot = 0;
-  drive() {
+  drive(footwork?: { x: number; z: number }) {
     const { tick, rules, world } = this.a;
     const sc = this.scale;
     const [l, r] = this.inputs;
+    const motion = footwork ?? l;
     const conflict = l.x * r.x + l.z * r.z < 0 || (l.kick && r.kick);
     const recover = this.combat.begin(this, conflict);
     const lean = pos(this.chest).sub(pos(this.pelvis));
@@ -497,7 +498,7 @@ export class Fighter {
     }
     const ready = !this.down && tick >= this.combat.stun && !recover;
     const settled =
-      ready &&
+      ready && !motion.x && !motion.z &&
       this.inputs.every((c) => !c.x && !c.z && !c.jump && !c.kick && !c.grab);
     const breath = Math.sin(tick * 0.055 + this.team) * 0.025;
     const guards = this.loadout.map((w, i) =>
@@ -524,7 +525,7 @@ export class Fighter {
         (cmd, k) => cmd.punch && !cmd.kick && this.cooldown[k] <= 1,
       );
     // Solo and CPU movement specify one travel direction. Only the swing foot advances.
-    const travel = new V(l.x, 0, l.z).clampLength(0, 1).applyQuaternion(rot);
+    const travel = new V(motion.x, 0, motion.z).clampLength(0, 1).applyQuaternion(rot);
     const walking =
       autoStep &&
       travel.lengthSq() > 0 &&
@@ -757,7 +758,7 @@ export class Fighter {
       const lift = swing ? Math.sin(Math.PI * phase) : 0;
       const stride = walking ? (swing ? phase - 0.5 : 0.5 - phase) : 0;
       const step = autoStep
-        ? -l.z * stride * 0.8
+        ? -motion.z * stride * 0.8
         : Math.sin(tick * 0.24) * s * move.length() * 0.45;
       servo(
         thigh,
@@ -769,7 +770,7 @@ export class Fighter {
             : bend * (1 + lead * 0.65) +
                 step +
                 (autoStep ? lift * 0.65 : -input.z * 0.28),
-          (autoStep ? l.x * stride * 0.55 : input.x * 0.38) +
+          (autoStep ? motion.x * stride * 0.55 : input.x * 0.38) +
             s * (0.09 + bend * 0.48),
         ),
         assist + 0.4,
@@ -778,7 +779,7 @@ export class Fighter {
         shin,
         target(
           kick ? 1.35 : step - 0.14 - bend * (1 - lead * 0.65) - lift * 0.52,
-          autoStep ? l.x * stride * 0.55 : input.x * 0.18,
+          autoStep ? motion.x * stride * 0.55 : input.x * 0.18,
         ),
         assist + 0.4,
       );

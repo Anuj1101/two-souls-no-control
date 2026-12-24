@@ -1,5 +1,6 @@
 import { blank } from "../../shared/model.ts";
 import { pos, type Arena } from "./physics.ts";
+import { fighterDistance, spacingMove, stanceRange, strikeRange } from "./spacing.ts";
 export function campaign(a: Arena) {
   const [hero, ...bots] = a.fighters,
     L = a.rules.level,
@@ -18,7 +19,7 @@ export function campaign(a: Arena) {
   for (const b of bots) {
     if (!b.hp) continue;
     const diff = pos(hero.chest).sub(pos(b.chest)),
-      dist = b.scale > 1 ? Math.hypot(diff.x,diff.z) : diff.length();
+      dist = fighterDistance(hero, b);
     b.yaw = Math.atan2(-diff.x, -diff.z);
     const rage = L === 10 && b.hp < b.maxHp * 0.5;
     const cycle = rage ? 32 : [0, 126, 69, 77, 96, 83, 62, 43, 85, 58, 55][L];
@@ -26,11 +27,14 @@ export function campaign(a: Arena) {
     for (const k of [0, 1]) {
       const i = (b.inputs[k] = blank());
       const turn = Math.floor((t + (b.team - 1) * 36) / cycle) % 2 === k;
-      i.z = dist > 1.08 ? -(L === 1 ? 0.44 : L === 5 ? 0.6 : 0.85) : 0;
+      const reach = strikeRange(b.loadout[Math.floor((t + (b.team - 1) * 36) / cycle) % 2], L === 3);
+      const engage = phase < Math.max(20, cycle * 0.62);
+      i.z = spacingMove(dist, engage ? reach : stanceRange, L === 1 ? 0.65 : 0.85);
       i.recover = !!b.down;
       if (L === 6) i.x = Math.sin(t * 0.065) * 0.66;
-      if (dist > 1.65*b.scale) continue;
-      const hit = phase < 13 && turn;
+      if (dist > reach + 0.19) continue;
+      const startedThisCycle = b.combat.sides[k].start >= t - phase;
+      const hit = engage && !startedThisCycle && turn;
       i.punch = hit || (L === 2 && !turn && phase >= 20 && phase < 31);
       i.kick = (L === 3 && hit) || (rage && !turn && phase < 9);
       i.grab = L === 4 && turn && phase < 47;

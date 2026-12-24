@@ -1,12 +1,13 @@
 import { blank } from "../../shared/model.ts";
 import { pos, type Arena } from "./physics.ts";
+import { fighterDistance, spacingMove, stanceRange, strikeRange } from "./spacing.ts";
 
 // Rotate toward the opponent at a bounded rate, leaving the feet under WASD control.
 export function duel(a: Arena) {
   const [player, bot] = a.fighters,
     d = a.rules.difficulty;
   const delta = pos(player.chest).sub(pos(bot.chest));
-  const distance = delta.length();
+  const distance = fighterDistance(player, bot);
   if (Math.hypot(delta.x, delta.z) > 0.15) {
     const facing = Math.atan2(delta.x, delta.z);
     const angle = facing - player.yaw;
@@ -56,7 +57,7 @@ export function duel(a: Arena) {
     player.combat.stun > t ||
     player.combat.sides.some((s) => s.end > t && s.activeEnd < t);
   const ram = bot.loadout[0] === "Ram";
-  if (t >= ai.next && distance < 1.6 && !bot.down) {
+  if (t >= ai.next && distance < 1.9 && !bot.down && (ai.start < 0 || distance >= 1.38 || t >= ai.next + 24)) {
     const counter =
       danger || ai.repeat > 1 ? (defensive ? 6 : 2) * (1 + d + ai.repeat) : 0;
     const choices: [string, number][] = [
@@ -86,12 +87,24 @@ export function duel(a: Arena) {
       Math.floor(Math.random() * 20) +
       (defensive ? 9 : aggressive ? -6 : 0);
   }
+  const offensive = ["jab", "kick", "low", "sweep", "grab", "charge"].includes(ai.move);
+  const reach = strikeRange(bot.loadout[ai.lead], ["kick", "low", "sweep"].includes(ai.move));
+  // Wait to launch until the approach reaches contact range; never launch a punch
+  // from the waiting stance. Rebase the decision clock rather than losing the press.
+  if (offensive && t === ai.start && distance > reach + 0.14) {
+    ai.start++;
+    ai.next++;
+  }
   const age = t - ai.start;
+  const committed = offensive && age >= 0 && age < (ai.move === "charge" ? 47 : ai.move === "grab" ? 43 : 22);
+  const approaching = offensive && age < 0;
+  const desired = approaching || committed ? reach : stanceRange;
+  const movement = spacingMove(distance, desired, [0.62, 0.8, 0.95][d]);
   for (const k of [0, 1]) {
     const i = (bot.inputs[k] = blank());
     i.recover = !!bot.down;
     if (bot.down) continue;
-    i.z = distance > 1.07 ? -[0.4, 0.62, 0.78][d] : distance < 0.76 ? 0.4 : 0;
+    i.z = movement;
     if (edge) {
       i.x =
         Math.sign(-p.x * Math.cos(bot.yaw) + p.z * Math.sin(bot.yaw)) * 0.65;

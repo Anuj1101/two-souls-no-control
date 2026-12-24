@@ -2,6 +2,7 @@ import { Vector3 as V } from "three";
 import { gear, type Weapon } from "../../shared/model.ts";
 import { phase, tune } from "./actions.ts";
 import { pos, type Fighter, type Arena } from "./physics.ts";
+import { fighterDistance, rangeDamage } from "./spacing.ts";
 export function blockSide(f: Fighter, origin: V, point: V, shield: number) {
   const rel = origin.clone().sub(pos(f.chest)),
     front = new V(-Math.sin(f.yaw), 0, -Math.cos(f.yaw));
@@ -118,6 +119,9 @@ export function impact(
     (intentional
       ? tune.base + severity * 0.55
       : severity * (self ? 0.67 : 0.58)) * power;
+  // Apply range quality to fighter-vs-fighter melee, never the environment, thrown items or self hits.
+  if (actor && !self && !thrown && !env)
+    damage *= rangeDamage(fighterDistance(actor, f), weapon ?? actor.loadout[i], state?.kick ?? leg);
   let effect = "";
   if (thrown && block >= 0 && defense.spend(block, tune.guardHit)) {
     defense.summary.blocks++;
