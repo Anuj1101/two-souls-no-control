@@ -552,8 +552,7 @@ function App() {
                 <>
                   <h3>Touch & gamepad</h3>
                   <p>
-                    Phone: use the movement stick and on-screen action buttons;
-                    best in landscape. Standard Xbox-style or PlayStation-style
+                    Phone: use the movement stick and shape buttons (□ left strike, ○ right strike, △ kick, × grab; shield guard, lightning charge, ↑ jump). Best in landscape. Standard Xbox-style or PlayStation-style
                     gamepads: left stick move, right stick aim, A/Cross punch,
                     B/Circle kick, Y/Triangle jump, LB guard, RB recover, LT
                     charge. Online X/Square grab, RT finish. Solo X/Square
@@ -577,8 +576,8 @@ function App() {
                   <p>
                     Drop or pick up nearby gear with X. Add punch to throw it.
                     Solo right hand uses N and period. Escape a grab with grab +
-                    recovery. Match your partner’s timing to build sync. At 80
-                    sync, both press Finish within 183 ms (V in solo, V and / on
+                    recovery. Solo: confirmed hits charge the Super meter; activate with V or the diamond when full. Match your partner’s timing to build sync. At 80
+                    sync, both press Finish within 183 ms (V and / on
                     a shared keyboard). Guard early to cancel a light attack.
                     Escape pauses local play.
                   </p>
@@ -839,7 +838,7 @@ function App() {
                     "WASD move · J / K strike · F kick",
                     "C / N charge · Shift early cancel",
                     "Double-tap dodge · R rise · Shift guard",
-                    "X / . gear · V finish at 80%",
+                    "X / . gear · V super at 100%",
                   ][Math.floor(now / 5000) % 4]
                 : room.local
                   ? "L · WASD / F G H     |     R · Arrows / J K L"
@@ -914,7 +913,7 @@ function App() {
           ) : null}
         </div>
       )}
-      <span className="game-version">v1.1.0-rc.9</span>
+      <span className="game-version">v1.1.0-rc.10</span>
     </main>
   );
 }

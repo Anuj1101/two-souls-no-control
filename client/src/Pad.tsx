@@ -1,4 +1,5 @@
 import { useState, useEffect, type PointerEvent } from "react";
+import { ControlGlyph, actionGlyph } from "./ControlGlyph";
 import { touch, flush, socket, signals, useGame, releaseStrikes } from "./net";
 import type { Room, Frame } from "../../shared/model";
 type Status = NonNullable<Frame["combat"]>[number];
@@ -122,17 +123,21 @@ export function Pad({
       <div className="pad">
         {room.local && (
           <button
+            aria-label={side ? "Switch from right soul to left soul" : "Switch from left soul to right soul"}
+            title="Switch soul"
             onClick={() => {
               releaseStrikes();
               select(1 - side);
             }}
           >
-            {side ? "R" : "L"} hand ⇄
+            {side ? "R1" : "L1"} ⇄
           </button>
         )}
         {(Object.keys(buttons) as (keyof typeof buttons)[]).map((key) => (
           <button
             key={key}
+            aria-label={buttons[key]}
+            title={buttons[key]}
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId);
               touch[side][key] = true;
@@ -151,7 +156,7 @@ export function Pad({
               flush();
             }}
           >
-            {buttons[key]}
+            <ControlGlyph glyph={actionGlyph[key]} />
           </button>
         ))}
       </div>
@@ -163,12 +168,12 @@ export function Lesson({ frame, c }: { frame: Frame; c: Status }) {
   const lessons = [
     "Walk forward · hold W + ↑ or push stick up",
     "Step sideways · A + ← or stick left",
-    "Balance · stop moving and tap Rise / R",
+    "Balance · stop moving and tap the recovery icon / R",
     "Dodge · tap the same direction twice",
     "Hold guard · Shift",
-    "Kick · G or Kick",
+    "Kick · G or △",
     "Hold Charge / C to 50%, then release",
-    "Strike · tap a hand or press F",
+    "Strike · tap □ / ○ or press F",
     "Practice complete · explore grabs and throws",
   ];
   useEffect(() => {

@@ -1,4 +1,6 @@
 import { useState, useEffect, type PointerEvent } from "react";
+import { ControlGlyph, actionGlyph } from "./ControlGlyph";
+import { SUPER_FULL } from "../../shared/supers";
 import { touch, flush, strike, releaseStrikes } from "./net";
 import type { Frame } from "../../shared/model";
 type Status = NonNullable<Frame["combat"]>[number];
@@ -46,6 +48,7 @@ export function SoloControls({ c }: { c: Status }) {
         type="button"
         className={className}
         aria-label={label}
+        title={label}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           touch[side][key] = true;
@@ -66,7 +69,7 @@ export function SoloControls({ c }: { c: Status }) {
           }
         }}
       >
-        {label}
+        <ControlGlyph glyph={actionGlyph[key]} />
       </button>
     );
   };
@@ -76,6 +79,7 @@ export function SoloControls({ c }: { c: Status }) {
       <button
         className={`face-button ${side ? "punch-b" : "punch-a"}`}
         aria-label={side ? "Right punch" : "Left punch"}
+        title={side ? "Right punch" : "Left punch"}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           strike(side, true);
@@ -94,13 +98,18 @@ export function SoloControls({ c }: { c: Status }) {
           }
         }}
       >
-        <b>{side ? "B" : "A"}</b>
-        <span>{side ? "RIGHT" : "LEFT"} HIT</span>
+        <ControlGlyph glyph={side ? "circle" : "square"} />
       </button>
     );
   };
+  const meter = c.superMeter ?? 0;
+  const superReady = meter >= SUPER_FULL;
   return (
     <>
+      <div className={"super-meter" + (superReady ? " super-ready" : "")} aria-label={`Super meter ${Math.floor(meter)} percent`}>
+        <span>{superReady ? "SUPER READY" : "SUPER"} <b>{Math.floor(meter)}%</b></span>
+        <div className="super-track"><i style={{width:meter+"%"}}/></div>
+      </div>
       <div
         className="solo-joystick"
         aria-label="Touch movement joystick"
@@ -137,7 +146,7 @@ export function SoloControls({ c }: { c: Status }) {
           <button onClick={() => expand((v) => !v)}>
             {expanded ? "Less" : "More"}
           </button>
-          {c.sync >= 80 && action("Finish", "finish")}
+          {superReady && action(c.superName ? "Activate " + c.superName : "Activate Super", "finish", "super-trigger")}
         </div>
         {expanded && (
           <div className="solo-advanced">

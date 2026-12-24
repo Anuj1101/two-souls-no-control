@@ -590,15 +590,16 @@ export class Fighter {
       const hook = action.name === "hook" || action.name === "slash";
       if (active) {
         const lateral = action.name === "side kick" || action.name === "sweep";
+        const soloSuper = action.finish && this.a.rules.solo && this.team === 0;
         forward
           .set(
             lateral
-              ? Math.sign(action.axis || s) * 1.4
+              ? Math.sign(action.axis || s) * (soloSuper ? 0.5 : 1.4)
               : hook
                 ? -s * 0.72
                 : -action.axis * 0.85,
             action.name === "uppercut"
-              ? 0.96
+              ? soloSuper ? 0.68 : 0.96
               : action.name === "low kick" || action.name === "sweep"
                 ? -0.25
                 : action.lift,
@@ -606,6 +607,11 @@ export class Fighter {
           )
           .normalize()
           .applyQuaternion(rot);
+        if (soloSuper && tick < action.impact+4) {
+          // Short, physical forward entry; no teleport or out-of-range damage.
+          const toward = new V(-Math.sin(this.yaw),0,-Math.cos(this.yaw));
+          this.pelvis.applyImpulse(toward.multiplyScalar(1.6),true);
+        }
         if (tick === action.impact) {
           const force =
             (kick
@@ -622,7 +628,9 @@ export class Fighter {
             forward.clone().multiplyScalar(force),
             true,
           );
-          if (settled && punch)
+          if (action.finish && this.a.rules.solo && this.team === 0)
+            this.pelvis.applyImpulse(forward.clone().setY(0).normalize().multiplyScalar(7),true);
+          else if (settled && punch)
             this.pelvis.applyImpulse(
               forward
                 .clone()

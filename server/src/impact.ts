@@ -3,6 +3,7 @@ import { gear, type Weapon } from "../../shared/model.ts";
 import { phase, tune } from "./actions.ts";
 import { pos, type Fighter, type Arena } from "./physics.ts";
 import { fighterDistance, rangeDamage } from "./spacing.ts";
+import { superFor } from "../../shared/supers.ts";
 export function blockSide(f: Fighter, origin: V, point: V, shield: number) {
   const rel = origin.clone().sub(pos(f.chest)),
     front = new V(-Math.sin(f.yaw), 0, -Math.cos(f.yaw));
@@ -123,6 +124,8 @@ export function impact(
   if (actor && !self && !thrown && !env)
     damage *= rangeDamage(fighterDistance(actor, f), weapon ?? actor.loadout[i], state?.kick ?? leg);
   let effect = "";
+  let chargeSuper = false;
+  const soloSuper = intentional && state.finish && a.rules.solo && actor.team === 0;
   if (thrown && block >= 0 && defense.spend(block, tune.guardHit)) {
     defense.summary.blocks++;
     effect = "BLOCK";
@@ -171,6 +174,7 @@ export function impact(
         state.hit = true;
         attacker.summary.hits++;
         if (state.finish) attacker.pendingRefund = 0;
+        chargeSuper = !state.finish && a.rules.solo && actor.team === 0;
         const same =
           attacker.previous === state.name && t - attacker.lastHit <= 75;
         attacker.streak = same ? attacker.streak + 1 : 0;
@@ -201,8 +205,8 @@ export function impact(
       attacker.style(i).power *
       (state.heavy ? tune.heavy + state.strength * 0.5 : 1);
     if (state.finish) {
-      damage *= 1.65;
-      effect = "FINISH";
+      damage *= soloSuper ? superFor(attacker.picks[0]).power : 1.65;
+      if (effect !== "BLOCK") effect = soloSuper ? "SUPER" : "FINISH";
     } else if (state.coordinated) {
       damage *= attacker.sync >= 75 ? 1.22 : 1.16;
       effect = effect || "SYNC";
@@ -242,7 +246,7 @@ export function impact(
       ? 0.78
       : 1;
   const soften = (x: number) => (x <= 18 ? x : 18 + Math.sqrt(x - 18) * 2.6);
-  const amount = Math.round(
+  let amount = Math.round(
     Math.min(
       45,
       soften(
@@ -258,7 +262,28 @@ export function impact(
       ) * scale,
     ) * (self ? a.rules.self : 1),
   );
+  if (soloSuper && effect === "SUPER") {
+    // A full meter rewards a clean contact while off-range hits remain weaker.
+    const quality = rangeDamage(fighterDistance(actor,f),weapon??actor.loadout[i],state.kick);
+    amount = Math.max(amount,Math.round((superFor(attacker!.picks[0]).power*5+22)*quality));
+  }
   if (amount <= 0) return;
+  if (chargeSuper) attacker!.chargeSuper();
+  if (soloSuper && effect === "SUPER") {
+    // A stylized, contact-confirmed ragdoll finisher. Different characters
+    // launch, sweep, slam, spin or disarm instead of using only recolors.
+    const move = superFor(attacker!.picks[0]);
+    const away = pos(f.chest).sub(pos(actor.chest));
+    away.y = 0;
+    if (away.lengthSq() < .01) away.set(-Math.sin(actor.yaw),0,-Math.cos(actor.yaw));
+    away.normalize();
+    f.chest.applyImpulse(away.clone().multiplyScalar(move.forward).add(new V(0,move.rise,0)),true);
+    f.pelvis.applyImpulse(away.clone().multiplyScalar(move.forward*.38).add(new V(0,Math.min(0,move.rise)*.4,0)),true);
+    f.chest.applyTorqueImpulse(new V(away.z*move.spin,move.spin*.65,-away.x*move.spin),true);
+    f.down = Math.max(f.down,move.knockdown);
+    f.balance = Math.min(f.balance,15);
+    if (move.disarm) for (const side of [0,1]) f.drop(side,false);
+  }
   if (thrown) thrown.hit.add(v.team);
   else if (!intentional) last.set(key, t);
   if (zone === "stomach")
@@ -284,5 +309,6 @@ export function impact(
     kind: intentional || thrown ? "attack" : env ? "environment" : "accident",
     zone,
     effect,
+    super: soloSuper && effect === "SUPER" ? attacker!.picks[0] : undefined,
   });
 }

@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { Scene } from "./Lazy";
 import { roster } from "../../shared/roster";
+import { superFor } from "../../shared/supers";
 import type { Weapon } from "../../shared/model";
 
 const descriptions = [
@@ -105,6 +106,7 @@ export function CharacterCarousel({
       <small>
         {descriptions[id]} · {id + 1} / {roster.length}
       </small>
+      <small className="super-name">Super: {superFor(id).name}</small>
       <button className="primary" onClick={confirm}>
         Select {roster[id].name}
       </button>

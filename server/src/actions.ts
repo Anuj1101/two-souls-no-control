@@ -1,5 +1,6 @@
 import { gear, type Input, type Weapon } from "../../shared/model.ts";
 import type { Fighter } from "./physics.ts";
+import { SUPER_FULL, SUPER_HIT_GAIN, SUPER_REFUND, superFor } from "../../shared/supers.ts";
 import { Vector3 as V, Quaternion as Q } from "three";
 
 // All durations use the authoritative 60 Hz clock.
@@ -120,6 +121,10 @@ export class Actions {
   };
   blockedSince = -1;
   pendingRefund = 0;
+  superMeter = 0;
+  superUntil = 0;
+  refundSuper = false;
+  chargeSuper() { this.superMeter = Math.min(SUPER_FULL,this.superMeter+SUPER_HIT_GAIN); }
   launching = false;
   balanceHint = "";
   impactUntil = 0;
@@ -219,6 +224,9 @@ export class Actions {
   begin(f: Fighter, conflict: boolean) {
     const t = f.a.tick,
       [l, r] = f.inputs;
+    const soloSuper = f.a.rules.solo && f.team === 0;
+    const threshold = soloSuper ? SUPER_FULL : tune.finish;
+    const available = () => soloSuper ? this.superMeter : this.sync;
     this.balanceHint = conflict
       ? "Opposing steps"
       : t < this.impactUntil
@@ -232,11 +240,12 @@ export class Actions {
         s.pending = false;
       }
       const vote = f.inputs[i].finish;
-      if (vote && !s.voted && this.sync >= tune.finish) s.vote = t;
+      if (vote && !s.voted && available() >= threshold) s.vote = t;
       s.voted = vote;
     }
     if (this.pendingRefund && this.sides.every((s) => !s.pending)) {
-      this.addSync(this.pendingRefund);
+      if (this.refundSuper) this.superMeter = Math.min(SUPER_FULL,this.superMeter+this.pendingRefund);
+      else this.addSync(this.pendingRefund);
       this.pendingRefund = 0;
     }
     if (
@@ -250,14 +259,15 @@ export class Actions {
       this.exhausted = true;
     if (this.total > tune.restore) this.exhausted = false;
     this.launching =
-      this.sync >= tune.finish &&
+      available() >= threshold &&
+      (!soloSuper || t >= this.superUntil) &&
       !this.exhausted &&
       !f.down &&
       t >= this.stun &&
       t >= this.dodgeUntil &&
       this.sides.every(
         (s, i) =>
-          t - s.vote <= tune.window &&
+          (soloSuper ? t - Math.max(...this.sides.map(a=>a.vote)) <= 30 : t-s.vote<=tune.window) &&
           t >= s.end &&
           t >= s.locked &&
           !s.charging &&
@@ -270,18 +280,26 @@ export class Actions {
       ) &&
       this.shared >=
         f.loadout.reduce(
-          (sum, w, i) => sum + Math.max(0, gear[w].cost - this.reserve[i]),
+          (sum, w, i) => sum + (soloSuper && i===1 ? 0 : Math.max(0, gear[w].cost - this.reserve[i])),
           0,
         );
     if (this.launching) {
       for (const [i, w] of f.loadout.entries()) {
+        if (soloSuper && i===1) continue;
         const cost = gear[w].cost,
           local = Math.min(cost, this.reserve[i]);
         this.reserve[i] -= local;
         this.shared -= cost - local;
       }
-      this.sync -= tune.finish;
-      this.pendingRefund = tune.refund;
+      if (soloSuper) {
+        this.superMeter = 0;
+        this.superUntil = t+50;
+        this.pendingRefund = SUPER_REFUND;
+      } else {
+        this.sync -= tune.finish;
+        this.pendingRefund = tune.refund;
+      }
+      this.refundSuper = soloSuper;
       for (const s of this.sides) s.vote = -999;
     }
     if (t - this.lastHit > tune.comboTicks) this.combo = 0;
@@ -349,6 +367,13 @@ export class Actions {
       cmd = { ...f.inputs[i] },
       w = f.loadout[i],
       style = this.style(i);
+    const soloSuper = f.a.rules.solo && f.team === 0;
+    const launch = this.launching && (!soloSuper || i===0);
+    const superMove = launch && soloSuper ? superFor(this.picks[0]) : undefined;
+    if (soloSuper && t < this.superUntil && !launch) {
+      cmd.punch = cmd.kick = cmd.heavy = false;
+      a.bufferedUntil = -1;
+    }
     const repeat = a.pressed;
     if (!repeat && (cmd.punch || cmd.kick) && a.end > t && a.end - t <= 6) {
       a.bufferedUntil = a.end;
@@ -359,10 +384,11 @@ export class Actions {
       cmd.kick = a.queuedKick;
       cmd.punch = !cmd.kick;
     }
-    if (this.launching) {
+    if (launch) {
       a.lastDir = "";
-      cmd.punch = true;
-      cmd.kick = cmd.heavy = false;
+      cmd.punch = !superMove?.kick;
+      cmd.kick = !!superMove?.kick;
+      cmd.heavy = false;
     }
     if (cmd.guard && freeForCancel() && this.spend(i, tune.cancelCost)) {
       a.pending = false;
@@ -448,7 +474,7 @@ export class Actions {
         a.charging = true;
         a.charge++;
       } else if (
-        this.launching ||
+        launch ||
         a.charging ||
         cmd.kick ||
         (w === "Ram" ? tandem : cmd.punch)
@@ -460,9 +486,9 @@ export class Actions {
           spec = gear[kick ? "Fist" : w];
         a.charging = false;
         a.charge = 0;
-        const heavy = charged || (!kick && w === "Hammer");
+        const heavy = charged || (!!superMove && superMove.attack === "heavy") || (!kick && w === "Hammer");
         const cost = spec.cost + (charged ? Math.ceil(5 + 10 * amount) : 0);
-        if (this.launching || this.spend(i, cost)) {
+        if (launch || this.spend(i, cost)) {
           a.id++;
           a.pending = true;
           this.summary.attempts++;
@@ -471,12 +497,12 @@ export class Actions {
           a.kick = kick;
           a.heavy = heavy;
           a.strength = amount;
-          a.name = moveName({ ...cmd, kick, heavy: charged }, w);
+          a.name = superMove?.attack ?? moveName({ ...cmd, kick, heavy: charged }, w);
           a.axis = cmd.aim || cmd.x * 0.55;
-          a.lift = cmd.lift;
-          a.impact = t + (heavy ? tune.heavyWind : kick ? 10 : tune.wind);
+          a.lift = superMove?.lift ?? cmd.lift;
+          a.impact = t + (superMove?.wind ?? (heavy ? tune.heavyWind : kick ? 10 : tune.wind));
           a.activeEnd = a.impact + 12;
-          a.end =
+          a.end = superMove ? t+50 :
             t +
             spec.delay +
             6 +
@@ -484,7 +510,7 @@ export class Actions {
             (w === "Ram" ? 0 : style.speed);
           a.hit = false;
           a.seen.clear();
-          a.finish = this.launching;
+          a.finish = launch;
           a.coordinated = false;
           if (other.pending && Math.abs(other.start - t) <= tune.window)
             a.coordinated = other.coordinated = true;
@@ -509,6 +535,9 @@ export class Actions {
       shared: this.shared,
       reserve: [...this.reserve],
       sync: this.sync,
+      superMeter: f.a.rules.solo && f.team === 0 ? this.superMeter : undefined,
+      superActive: f.a.rules.solo && f.team === 0 ? Math.max(0,this.superUntil-t) : undefined,
+      superName: f.a.rules.solo && f.team === 0 ? superFor(this.picks[0]).name : undefined,
       combo: this.combo,
       comboName: f.a.rules.solo && this.combo > 1 ? this.comboName : undefined,
       exhausted: this.exhausted,

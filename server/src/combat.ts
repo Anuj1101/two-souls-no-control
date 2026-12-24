@@ -62,7 +62,7 @@ export class Match extends Arena {
           const dist = fighterDistance(f, opponent);
           const action = f.combat.sides.find(s => s.end > this.tick || s.charging);
           const recovery = action && this.tick >= action.activeEnd && !action.charging;
-          const attacking = !recovery && (action || l.punch || r.punch || l.kick || r.kick || l.heavy || r.heavy);
+          const attacking = !recovery && (action || l.punch || r.punch || l.kick || r.kick || l.heavy || r.heavy || ((l.finish || r.finish) && f.combat.superMeter >= 100));
           const lead = l.kick || l.punch || l.heavy ? 0 : 1;
           const reach = strikeRange(f.loadout[lead], action?.kick || l.kick || r.kick);
           const recent = f.combat.sides.some(s => s.id > 0 && this.tick - s.end < 24);
@@ -171,31 +171,33 @@ export class Match extends Arena {
     if (!this.rules.solo || !hero || !hero.hp || hero.down) return;
     for (const [side, action] of hero.combat.sides.entries()) {
       if (
-        hero.loadout[side] !== "Fist" ||
-        action.kick ||
+        (!action.finish && (action.kick || hero.loadout[side] !== "Fist")) ||
         this.tick < action.impact ||
         this.tick >= action.activeEnd ||
         this.tick < hero.combat.stun
       )
         continue;
-      const hand = hero.hands[side],
-        source = hand.userData as number;
+      const limb = action.kick ? hero.legs[side] : hero.hands[side],
+        source = limb.userData as number;
       const forward = new Vector3(-Math.sin(hero.yaw), 0, -Math.cos(hero.yaw));
       for (const rival of this.fighters.slice(1)) {
         if (!rival.hp || action.seen.has(rival.team)) continue;
         const delta = pos(rival.chest).sub(pos(hero.chest));
         delta.y = 0;
         if (
-          delta.length() > (1.22 * (hero.scale + rival.scale)) / 2 ||
+          delta.length() > ((action.kick ? 1.38 : 1.22) * (hero.scale + rival.scale)) / 2 ||
           delta.dot(forward) < 0.1
         )
           continue;
         let best: { id: number; gap: number } | undefined;
-        for (const part of [rival.chest, rival.pelvis, rival.parts[2]]) {
+        const targets = action.kick
+          ? [rival.pelvis, ...rival.parts.filter(p=>["shin","thigh","foot"].includes(this.shapes[p.userData as number].name))]
+          : [rival.chest, rival.pelvis, rival.parts[2]];
+        for (const part of targets) {
           const id = part.userData as number,
             size = this.shapes[id].size;
           const a = before[source].clone().sub(before[id]),
-            b = pos(hand).sub(pos(part));
+            b = pos(limb).sub(pos(part));
           const d = b.clone().sub(a),
             denom = d.lengthSq();
           const q = denom ? Math.max(0, Math.min(1, -a.dot(d) / denom)) : 0;
@@ -208,6 +210,13 @@ export class Match extends Arena {
           if (gap <= 0 && (!best || gap < best.gap)) best = { id, gap };
         }
         if (best) impact(this, this.last, source, best.id, speeds, 0.55);
+        else if (action.finish && this.tick >= action.impact+2 && this.tick < action.impact+8 &&
+                 delta.length() <= 1.18*(hero.scale+rival.scale)/2 && delta.dot(forward) > delta.length()*.68) {
+          // Cinematic supers use a short, visible impact arc in addition to
+          // exact limb collision; it cannot hit behind or from standing range.
+          const target = action.kick ? rival.pelvis : rival.chest;
+          impact(this,this.last,source,target.userData as number,speeds,0.72);
+        }
       }
     }
   }

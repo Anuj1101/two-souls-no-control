@@ -1678,3 +1678,19 @@ select:focus-visible {
   .combat-callout { animation-name: combat-callout-fade; }
   @keyframes combat-callout-fade { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
 }
+
+/* Shape-only touch controls use a consistent controller-style vocabulary. */
+.control-glyph { display: block; width: 22px; height: 22px; flex-shrink: 0; }
+.face-button .control-glyph { width: 29px; height: 29px; }
+.punches button { justify-content: center; min-width: 48px; min-height: 48px; padding: 10px 14px; }
+.punches button .control-glyph { width: 27px; height: 27px; }
+.pad button:has(.control-glyph), .solo-controller button:has(.control-glyph) { display:flex; align-items:center; justify-content:center; }
+
+.super-meter { position:absolute; left:50%; top:16%; transform:translateX(-50%); z-index:3; width:clamp(104px,18vw,180px); color:#f8dd97; font-size:10px; letter-spacing:.08em; text-shadow:0 1px 4px #05070e; pointer-events:none; }
+.super-meter span { display:flex; justify-content:space-between; font-weight:800; }
+.super-track { height:5px; border-radius:5px; background:#16213be8; overflow:hidden; margin-top:3px; }
+.super-track i { display:block; height:100%; background:linear-gradient(90deg,#f3a837,#fff1a7); transition:width .18s ease-out; }
+.super-ready .super-track { box-shadow:0 0 10px #ffd865; }
+.solo-controller .super-trigger { color:#ffdc78; border:1px solid #ffd865; box-shadow:0 0 12px #ffbd5277; }
+.combat-callout.super-hit { color:#ffd85c; }
+@media (max-width: 700px) { .super-meter { top:18%; } }

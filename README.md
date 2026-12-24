@@ -128,6 +128,12 @@ Vs CPU offers Balanced, Tactical, Defensive and Aggressive profiles. The AI reac
 
 Click or tap to start audio. Open Sound in the menu, lobby or arena to mute or adjust music and effects separately. Settings persist in this browser. The 32-second instrumental loop plays more quietly outside combat. Local pause and hidden tabs suspend audio. RC9 uses distinct clipped, level-matched variations of the existing recordings for normal/heavy hits, weapons, blocks, parries, guard breaks, critical hits, knockouts and the end of a timed match. Critical, parry and knockout callouts appear briefly on screen; no new voice recording is included. Critical hits are confirmed non-blocked direct attacks dealing at least 20 HP, or head hits dealing at least 13 HP. Knockouts follow an HP transition to zero, not the scoreboard result alone.
 
+## RC10 camera and touch controls
+
+The fight camera eases into a closer side-on angle, zooms out to fit separated fighters and portrait screens, and briefly shakes only on confirmed unblocked damage. Reduced-motion preferences disable the shake and dynamic orbit. Existing physical controls remain unchanged. Touch face buttons use shape marks (square left strike, circle right strike, triangle kick, cross grab); the Controls screen explains them, and accessible button names preserve the underlying action.
+
+Solo's new Super meter fills by 20% per confirmed unblocked normal attack. A full meter enables the diamond/V activation; a miss refunds half. Volt, Lynx, Atlas, Brim, Orbit and Frost have distinct attacks and physics outcomes (rush, sweep, slam, uppercut, spin throw and disarm), respectively. The camera zooms on activation and the original contact/damage authority remains server-side, including a short, forward-only cinematic impact arc. Duo retains the two-soul finisher system. No new art or audio assets are needed.
+
 ## Weapon stances
 
 The loadout preview shows the selected guard. Each arm follows its equipped weapon. Fists use a staggered boxing guard, swords point up and forward, hammers rest by the shoulder, shields cover the torso and the ram braces across both hands. The stance changes when gear is dropped or picked up. Hold Guard to actively block or parry. A ready pose alone does not spend guard stamina.

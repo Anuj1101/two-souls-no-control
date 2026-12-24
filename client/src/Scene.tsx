@@ -3,13 +3,14 @@ import { arenaSize, bossScale } from "../../shared/model";
 import { stance } from "../../shared/stance";
 import type { Weapon } from "../../shared/model";
 import { Anatomy } from "./Fighter";
-import { pair } from "../../shared/roster";
+import { pair, roster } from "../../shared/roster";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { useRef, useEffect } from "react";
-import { Group, Quaternion, Vector3 } from "three";
+import { Group, Quaternion, Vector3, Mesh, MeshBasicMaterial } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { stream, useGame } from "./net";
 import type { Shape, Hit } from "../../shared/model";
+import { baseAngle, combatFraming, damp, impactStrength, impactOffset } from "./cameraMotion";
 const blue = "#168aff",
   red = "#ff304e",
   lime = "#dcff41",
@@ -243,11 +244,21 @@ function World() {
     seat = useGame((s) => s.seat);
   const list = useRef<Group>(null!),
     look = useRef(new Vector3(0, 1, 0)),
-    cameraDistance = useRef(5.5);
+    cameraDistance = useRef(5.5),
+    cameraAngle = useRef(baseAngle(seat >> 1)),
+    impact = useRef({ hits: undefined as Hit[] | undefined, at: 0, strength: 0 }),
+    reducedMotion = useRef(false);
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => { reducedMotion.current = preference.matches; };
+    sync();
+    preference.addEventListener("change",sync);
+    return () => preference.removeEventListener("change",sync);
+  },[]);
   const index = shapes.findIndex(
     (s) => s.team === seat >> 1 && s.name === "torso",
   );
-  useFrame(({ camera }, dt) => {
+  useFrame(({ camera, size }, dt) => {
     const alpha = Math.min(1, (performance.now() - stream.at) / stream.delay);
     list.current.children.forEach((g, i) => {
       const a = stream.from[i],
@@ -266,35 +277,36 @@ function World() {
         .slerp(new Quaternion().fromArray(b, 3), alpha);
     });
     if (index < 0 || !list.current.children[index]) return;
-    const center = list.current.children[index].position.clone();
-    center.y = 1;
-    const other = shapes.findIndex(
-      (s) =>
-        (s.team === 1 - (seat >> 1) || s.team === 2) &&
-        s.name === "torso" &&
-        useGame.getState().frame?.stats[s.team]?.[0] !== 0,
-    );
-    let distance = room.rules.solo ? 4.35 : 5.5;
-    if (other >= 0) {
-      const v = list.current.children[other].position;
-      distance += Math.min(9, center.distanceTo(v) * 0.54);
-      center.lerp(v, 0.48);
+    const frame = useGame.getState().frame;
+    const points = shapes.flatMap((s,i) => {
+      if (s.name !== "torso" || (frame?.stats[s.team]?.[0] === 0 && i !== index)) return [];
+      const p = list.current.children[i]?.position;
+      return p ? [{x:p.x,y:p.y,z:p.z,scale:bossScale(room.mode,room.rules.level,s.team),index:i}] : [];
+    }).sort((a,b)=>a.index===index?-1:b.index===index?1:0);
+    if (!points.length) return;
+    const reduced = reducedMotion.current;
+    const target = combatFraming(points, seat >> 1, size.width/Math.max(1,size.height), room.rules.solo, !reduced);
+    const superZoom = !reduced && (frame?.combat?.[0]?.superActive ?? 0)>0 && room.rules.solo;
+    const zoom = superZoom ? (size.width>=size.height ? .76 : .9) : 1;
+    cameraDistance.current = damp(cameraDistance.current,target.distance*zoom,dt,superZoom?10:5.4);
+    // The side-on angle adjusts only within a small arc and eases back smoothly.
+    cameraAngle.current = damp(cameraAngle.current,target.angle,dt,2.7);
+    const center = new Vector3(target.center.x,target.center.y,target.center.z);
+    look.current.lerp(center,1-Math.exp(-dt*7));
+    const distance = cameraDistance.current, angle=cameraAngle.current;
+    if (frame?.hits !== impact.current.hits) {
+      impact.current.hits=frame?.hits;
+      const strength=impactStrength(frame?.hits??[]);
+      if (strength) { impact.current.strength=strength; impact.current.at=performance.now(); }
     }
-    if (room.rules.solo) {
-      cameraDistance.current +=
-        (distance - cameraDistance.current) * Math.min(1, dt * 7);
-      distance = cameraDistance.current;
-    }
-    look.current.lerp(center, Math.min(1, dt * 8));
-    camera.position
-      .copy(look.current)
-      .add(
-        new Vector3(0.88, 0.62, 0.72).multiplyScalar(
-          distance * (seat > 1 ? -1 : 1),
-        ),
-      );
-    camera.position.y = look.current.y + 0.62 * distance;
+    const shake=impactOffset(impact.current.strength,(performance.now()-impact.current.at)/1000,reduced);
+    camera.position.copy(look.current).add(new Vector3(
+      Math.sin(angle)*distance+Math.cos(angle)*shake.side,
+      distance*.42+shake.up,
+      Math.cos(angle)*distance-Math.sin(angle)*shake.side
+    ));
     camera.lookAt(look.current);
+
   });
   return (
     <>
@@ -377,13 +389,16 @@ function Effects() {
       const t = (now - b.t) / life;
       group.position.fromArray(b.hit.p);
       group.children.forEach((p, j) => {
+        const color = b.hit.super !== undefined ? (roster[b.hit.super]?.color ?? lime) : lime;
+        if (p instanceof Mesh && p.material instanceof MeshBasicMaterial)
+          p.material.color.set(j%2?color:"white");
         p.position.set(
           Math.sin(j * 4) * t,
           2 * t - 2 * t * t,
           Math.cos(j * 4) * t,
         );
         p.scale.setScalar(
-          (solo && b.hit.kind === "attack" ? 0.125 : 0.09) * (1 - t),
+          (b.hit.super !== undefined ? 0.23 : solo && b.hit.kind === "attack" ? 0.125 : 0.09) * (1 - t),
         );
       });
       const point = group.position

@@ -61,6 +61,7 @@ export type Hit = {
   kind?: "attack" | "accident" | "environment";
   zone?: string;
   effect?: string;
+  super?: number;
   p: number[];
   amount: number;
   source?: Weapon;
@@ -85,6 +86,9 @@ export type Frame = {
     shared: number;
     reserve: number[];
     sync: number;
+    superMeter?: number;
+    superActive?: number;
+    superName?: string;
     combo: number;
     comboName?: string;
     exhausted: boolean;
