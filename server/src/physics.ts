@@ -3,7 +3,8 @@ import { Actions, tune, phase as attackPhase } from "./actions.ts";
 import R from "@dimforge/rapier3d-compat";
 import { Vector3 as V, Quaternion as Q, Euler } from "three";
 import {
-  arenaSize, bossScale,
+  arenaSize,
+  bossScale,
   blank,
   gear,
   type Weapon,
@@ -54,7 +55,8 @@ export class Arena {
   ) {
     this.world.gravity.y = -rules.gravity;
     this.world.numSolverIterations = 10;
-    const size = arenaSize(mode), half = size / 2;
+    const size = arenaSize(mode),
+      half = size / 2;
     this.box("floor", [size, 0.4, size], 0, -0.2, 0);
     for (const d of [-1, 1]) {
       this.box("rail", [size, 0.85, 0.32], 0, 0.425, d * half);
@@ -174,7 +176,7 @@ export class Fighter {
     this.hp = a.rules.health;
     this.yaw = team ? Math.PI : 0;
     const level = a.mode === "Campaign" ? a.rules.level : 0;
-    const scale = this.scale = bossScale(a.mode, level, team);
+    const scale = (this.scale = bossScale(a.mode, level, team));
     if (team && level)
       this.hp = Math.round(
         a.rules.health *
@@ -205,10 +207,11 @@ export class Fighter {
     ) => {
       const b = a.box(
         name,
-        size.map(v => v * scale),
-        x * dir * scale + (team && level === 8 ? (team === 1 ? -1.15 : 1.15) : 0),
+        size.map((v) => v * scale),
+        x * dir * scale +
+          (team && level === 8 ? (team === 1 ? -1.15 : 1.15) : 0),
         y * scale,
-        dir * 1.8,
+        dir * (a.mode === "Campaign" || a.mode === "Training" ? 1.8 : 1.5),
         m,
         team,
         s,
@@ -226,7 +229,10 @@ export class Fighter {
     ) => {
       a.world
         .createImpulseJoint(
-          R.JointData.spherical(new V(x * scale, y * scale, 0), new V(0, h * scale, 0)),
+          R.JointData.spherical(
+            new V(x * scale, y * scale, 0),
+            new V(0, h * scale, 0),
+          ),
           p,
           b,
           true,
@@ -329,7 +335,11 @@ export class Fighter {
     // Extra hand colliders follow the arm servo and resolve physical weapon contacts.
     const attach = (w: number, h: number, d: number, y: number, m: number) => {
       a.world.createCollider(
-        R.ColliderDesc.cuboid(w * this.scale / 2, h * this.scale / 2, d * this.scale / 2)
+        R.ColliderDesc.cuboid(
+          (w * this.scale) / 2,
+          (h * this.scale) / 2,
+          (d * this.scale) / 2,
+        )
           .setTranslation(0, y * this.scale, 0)
           .setMass(m)
           .setCollisionGroups(p.collider(0).collisionGroups())
@@ -405,7 +415,10 @@ export class Fighter {
     ).length;
     const instability =
       Math.max(0, Math.hypot(lean.x, lean.z) / sc - 0.23) * 2 +
-      Math.max(0, Math.hypot(center.x - base.x, center.z - base.z) / sc - 0.39) *
+      Math.max(
+        0,
+        Math.hypot(center.x - base.x, center.z - base.z) / sc - 0.39,
+      ) *
         1.3 +
       weight * 0.07 +
       (support.length === 1 ? 0.12 : 0);
@@ -451,7 +464,10 @@ export class Fighter {
         .clone()
         .multiply(new Q().setFromEuler(new Euler(pitch, yaw, roll, "YXZ")));
     const top = pos(this.chest);
-    const ray = new R.Ray(new V(top.x, top.y + 0.3 * sc, top.z), new V(0, -1, 0));
+    const ray = new R.Ray(
+      new V(top.x, top.y + 0.3 * sc, top.z),
+      new V(0, -1, 0),
+    );
     const ground = world.castRay(
       ray,
       4 * sc,
@@ -611,7 +627,14 @@ export class Fighter {
           );
           if (settled && punch)
             this.pelvis.applyImpulse(
-              forward.clone().multiplyScalar(-force * 0.58),
+              forward
+                .clone()
+                .multiplyScalar(
+                  -force *
+                    (this.a.rules.solo && this.team === 0 && weapon === "Fist"
+                      ? 0.28
+                      : 0.58),
+                ),
               true,
             );
           if (action.name === "flying")
@@ -646,7 +669,9 @@ export class Fighter {
             breath +
             input.lift * 0.22,
           -reach * Math.min(1, tick / 14),
-        ).multiplyScalar(sc).applyQuaternion(rot);
+        )
+          .multiplyScalar(sc)
+          .applyQuaternion(rot);
         const correction = offset
           .add(top)
           .sub(pos(hand))

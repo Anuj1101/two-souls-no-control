@@ -61,7 +61,11 @@ socket.on("frame", (frame: Frame) => {
   stream.at = t;
   stream.from = stream.to;
   stream.to = frame.poses;
-  combatAudio(frame, useGame.getState().frame);
+  combatAudio(
+    frame,
+    useGame.getState().frame,
+    !!useGame.getState().room?.rules.solo,
+  );
   set({ frame });
 });
 export const actions = [

@@ -28,10 +28,10 @@ export class Match extends Arena {
     if (this.mode === "Boss") {
       const bot = this.fighters[1],
         diff = pos(this.fighters[0].chest).sub(pos(bot.chest));
-      const distance = Math.hypot(diff.x,diff.z);
+      const distance = Math.hypot(diff.x, diff.z);
       bot.yaw = Math.atan2(-diff.x, -diff.z);
       bot.inputs.forEach((i, k) => {
-        i.z = distance > 1 + (bot.scale-1)*.3 ? -1 : 0;
+        i.z = distance > 1 + (bot.scale - 1) * 0.3 ? -1 : 0;
         i.punch =
           distance < 1.6 * bot.scale &&
           this.tick % 80 < 35 &&
@@ -43,6 +43,9 @@ export class Match extends Arena {
     for (const f of this.fighters) if (f.hp) f.drive();
     this.separateBodies();
     const speeds = this.bodies.map(vel);
+    // Real swept hand contacts assist solo punches only. Avoid losing a valid hit
+    // when fast hand/body motion crosses between physics callbacks.
+    const before = this.rules.solo ? this.bodies.map(pos) : [];
     this.world.step(this.queue);
     // Copy transient Rapier events before changing equipment or joints.
     const contacts: {
@@ -86,6 +89,7 @@ export class Match extends Arena {
           weapons[k],
           weapons[1 - k],
         );
+    if (this.rules.solo) this.soloFistContacts(before, speeds);
     this.tick++;
     for (const f of this.fighters) if (pos(f.chest).y < -2) f.hp = 0;
     if (this.mode === "Campaign") {
@@ -124,22 +128,76 @@ export class Match extends Arena {
               : "Team B wins";
     }
   }
+  soloFistContacts(before: Vector3[], speeds: Vector3[]) {
+    const hero = this.fighters[0];
+    if (!this.rules.solo || !hero || !hero.hp || hero.down) return;
+    for (const [side, action] of hero.combat.sides.entries()) {
+      if (
+        hero.loadout[side] !== "Fist" ||
+        action.kick ||
+        this.tick < action.impact ||
+        this.tick >= action.activeEnd ||
+        this.tick < hero.combat.stun
+      )
+        continue;
+      const hand = hero.hands[side],
+        source = hand.userData as number;
+      const forward = new Vector3(-Math.sin(hero.yaw), 0, -Math.cos(hero.yaw));
+      for (const rival of this.fighters.slice(1)) {
+        if (!rival.hp || action.seen.has(rival.team)) continue;
+        const delta = pos(rival.chest).sub(pos(hero.chest));
+        delta.y = 0;
+        if (
+          delta.length() > (1.22 * (hero.scale + rival.scale)) / 2 ||
+          delta.dot(forward) < 0.1
+        )
+          continue;
+        let best: { id: number; gap: number } | undefined;
+        for (const part of [rival.chest, rival.pelvis, rival.parts[2]]) {
+          const id = part.userData as number,
+            size = this.shapes[id].size;
+          const a = before[source].clone().sub(before[id]),
+            b = pos(hand).sub(pos(part));
+          const d = b.clone().sub(a),
+            denom = d.lengthSq();
+          const q = denom ? Math.max(0, Math.min(1, -a.dot(d) / denom)) : 0;
+          // Conservative sphere inside the torso collider + actual fist radius.
+          const radius =
+            Math.min(...size) / 2 +
+            Math.min(...this.shapes[source].size) / 2 +
+            0.035;
+          const gap = a.addScaledVector(d, q).length() - radius;
+          if (gap <= 0 && (!best || gap < best.gap)) best = { id, gap };
+        }
+        if (best) impact(this, this.last, source, best.id, speeds, 0.55);
+      }
+    }
+  }
   /** Horizontal torso spacing, independent of limb contacts or self-collision rules. */
   separateBodies() {
-    for (let i=0; i<this.fighters.length; i++) for (let j=i+1; j<this.fighters.length; j++) {
-      const a=this.fighters[i], b=this.fighters[j];
-      if (!a.hp || !b.hp || a.down || b.down) continue;
-      const delta=pos(b.pelvis).sub(pos(a.pelvis));
-      if (Math.abs(delta.y)>0.6) continue;
-      delta.y=0;
-      const distance=delta.length(), minimum=.64*(a.scale+b.scale)/2;
-      if(distance>=minimum) continue;
-      const direction=distance>.001?delta.multiplyScalar(1/distance):new Vector3(0,0,1);
-      const closing=vel(a.pelvis).sub(vel(b.pelvis)).dot(direction);
-      const impulse=Math.min(1.4, Math.max(0,(minimum-distance)*7+Math.max(0,closing)*.28));
-      a.pelvis.applyImpulse(direction.clone().multiplyScalar(-impulse),true);
-      b.pelvis.applyImpulse(direction.clone().multiplyScalar(impulse),true);
-    }
+    for (let i = 0; i < this.fighters.length; i++)
+      for (let j = i + 1; j < this.fighters.length; j++) {
+        const a = this.fighters[i],
+          b = this.fighters[j];
+        if (!a.hp || !b.hp || a.down || b.down) continue;
+        const delta = pos(b.pelvis).sub(pos(a.pelvis));
+        if (Math.abs(delta.y) > 0.6) continue;
+        delta.y = 0;
+        const distance = delta.length(),
+          minimum = (0.54 * (a.scale + b.scale)) / 2;
+        if (distance >= minimum) continue;
+        const direction =
+          distance > 0.001
+            ? delta.multiplyScalar(1 / distance)
+            : new Vector3(0, 0, 1);
+        const closing = vel(a.pelvis).sub(vel(b.pelvis)).dot(direction);
+        const impulse = Math.min(
+          0.95,
+          Math.max(0, (minimum - distance) * 6 + Math.max(0, closing) * 0.22),
+        );
+        a.pelvis.applyImpulse(direction.clone().multiplyScalar(-impulse), true);
+        b.pelvis.applyImpulse(direction.clone().multiplyScalar(impulse), true);
+      }
   }
   frame(): Frame {
     return {

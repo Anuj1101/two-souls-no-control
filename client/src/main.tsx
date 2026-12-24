@@ -1,7 +1,8 @@
+import { SoloControls } from "./SoloControls";
 import { Account, accountSession, portalMode, type Profile } from "./Account";
 import { Mixer } from "./Mixer";
 import { Punches } from "./Punches";
-import { Picker } from "./Picker";
+import { Picker, FightingStyles } from "./Picker";
 import { pair, roster, validPick } from "../../shared/roster";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -215,7 +216,7 @@ function App() {
               </article>
             </section>
           ) : (
-            <section className="panel">
+            <section className={tab === "Play" ? "panel play-panel" : "panel"}>
               <button
                 className="back"
                 onClick={() => page(tab === "Settings" ? "Play" : "")}
@@ -224,168 +225,169 @@ function App() {
               </button>
               <h2>{tab}</h2>
               {tab === "Play" ? (
-                <>
-                  <div className="flex gap-2 flex-wrap">
-                    {modes.map((m) => (
-                      <button
-                        key={m}
-                        className={mode === m ? "selected" : ""}
-                        onClick={() => select(m)}
-                      >
-                        {m}
-                      </button>
-                    ))}
-                  </div>
-                  <p>
-                    {mode === "Vs CPU"
-                      ? "Fight the computer. Move with WASD and use J / K or the punch buttons."
-                      : mode === modes[0]
-                        ? "Practice together with crates, ramps and targets."
-                        : mode === modes[1]
-                          ? "Four online players. Two bodies. Last team standing."
-                          : "Pair up against a computer-controlled fighter."}
-                  </p>
-                  {mode === "Vs CPU" && (
-                    <div className="flex gap-2">
-                      {["Easy", "Normal", "Hard"].map((n, i) => (
+                <div className="play-layout">
+                  <div className="play-options">
+                    <small>Choose mode</small>
+                    <div className="mode-grid">
+                      {modes.map((m) => (
                         <button
-                          key={n}
-                          className={rules.difficulty === i ? "selected" : ""}
-                          onClick={() => edit({ ...rules, difficulty: i })}
+                          key={m}
+                          className={mode === m ? "selected" : ""}
+                          onClick={() => select(m)}
                         >
-                          {n}
+                          {m}
                         </button>
                       ))}
                     </div>
-                  )}
-                  {mode === "Vs CPU" && (
-                    <label>
-                      CPU style
-                      <select
-                        value={rules.profile}
-                        onChange={(e) =>
-                          edit({ ...rules, profile: e.target.value })
-                        }
-                      >
-                        {profiles.map((p) => (
-                          <option key={p}>{p}</option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {mode !== modes[1] && (
-                    <Picker
-                      kit={[rules.left, rules.right]}
-                      ids={picks}
-                      change={pick}
-                    />
-                  )}
-                  {mode === "Campaign" && (
-                    <>
-                      <div className="grid grid-cols-2 gap-1">
-                        {levels.map((name, i) => (
-                          <button
-                            key={name}
-                            disabled={i > 0 && !stars[i - 1] && !stars[i]}
-                            className={rules.level === i + 1 ? "selected" : ""}
-                            onClick={() => edit({ ...rules, level: i + 1 })}
-                          >
-                            {i + 1} · {name} {"★".repeat(stars[i] || 0)}
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                  <div className="flex gap-2 my-3">
-                    {(["left", "right"] as const).map((side) => (
-                      <label
-                        key={side}
-                        className={side === "left" ? "blue" : "red"}
-                      >
-                        {side}{" "}
+                    {mode === "Vs CPU" && (
+                      <>
+                        <small>Difficulty</small>
+                        <div className="mode-grid difficulty-grid">
+                          {["Easy", "Normal", "Hard"].map((n, i) => (
+                            <button
+                              key={n}
+                              className={
+                                rules.difficulty === i ? "selected" : ""
+                              }
+                              onClick={() => edit({ ...rules, difficulty: i })}
+                            >
+                              {n}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                    {mode === "Campaign" && (
+                      <label>
+                        Level{" "}
                         <select
-                          value={rules[side]}
+                          value={rules.level}
                           onChange={(e) =>
-                            edit({
-                              ...rules,
-                              ...(e.target.value === "Ram"
-                                ? { left: "Ram", right: "Ram" }
-                                : rules.left === "Ram"
-                                  ? { left: "Fist", right: "Fist" }
-                                  : {}),
-                              [side]: e.target.value as Weapon,
-                            })
+                            edit({ ...rules, level: +e.target.value })
                           }
                         >
-                          {weapons.map((w) => (
-                            <option key={w}>{w}</option>
+                          {levels.map((name, i) => (
+                            <option
+                              key={name}
+                              value={i + 1}
+                              disabled={i > 0 && !stars[i - 1] && !stars[i]}
+                            >
+                              {i + 1} · {name} {"★".repeat(stars[i] || 0)}
+                            </option>
                           ))}
                         </select>
                       </label>
-                    ))}
+                    )}
+                    <div className="weapon-grid">
+                      {(["left", "right"] as const).map((side) => (
+                        <label
+                          key={side}
+                          className={side === "left" ? "blue" : "red"}
+                        >
+                          {side}
+                          <select
+                            value={rules[side]}
+                            onChange={(e) =>
+                              edit({
+                                ...rules,
+                                ...(e.target.value === "Ram"
+                                  ? { left: "Ram", right: "Ram" }
+                                  : rules.left === "Ram"
+                                    ? { left: "Fist", right: "Fist" }
+                                    : {}),
+                                [side]: e.target.value as Weapon,
+                              })
+                            }
+                          >
+                            {weapons.map((w) => (
+                              <option key={w}>{w}</option>
+                            ))}
+                          </select>
+                        </label>
+                      ))}
+                    </div>
+                    <div className="launch-buttons">
+                      {mode === "Vs CPU" && (
+                        <button
+                          className="primary"
+                          onClick={() => create(true, true)}
+                        >
+                          Fight CPU
+                        </button>
+                      )}
+                      {mode === "Campaign" && (
+                        <button
+                          className="primary"
+                          onClick={() => create(true, true)}
+                        >
+                          Solo · AI partner
+                        </button>
+                      )}
+                      {mode !== "Vs CPU" && (
+                        <button
+                          className="primary"
+                          onClick={() => create(false)}
+                        >
+                          Create private room
+                        </button>
+                      )}
+                      {mode !== modes[1] && mode !== "Vs CPU" && (
+                        <button onClick={() => create(true)}>
+                          Local · Shared keyboard
+                        </button>
+                      )}
+                      <button
+                        className="advanced-button"
+                        onClick={() => page("Settings")}
+                      >
+                        Advanced ⚙
+                      </button>
+                    </div>
                   </div>
+                  <div className="play-character">
+                    {mode !== modes[1] ? (
+                      <Picker
+                        compact
+                        kit={[rules.left, rules.right]}
+                        ids={picks}
+                        change={pick}
+                      />
+                    ) : (
+                      <div className="online-preview">
+                        <Scene
+                          play={false}
+                          ids={picks}
+                          kit={[rules.left, rules.right]}
+                        />
+                        <small>Choose your character in the room.</small>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : tab === "Settings" ? (
+                <>
+                  <label>
+                    CPU style
+                    <select
+                      value={rules.profile}
+                      onChange={(e) =>
+                        edit({ ...rules, profile: e.target.value })
+                      }
+                    >
+                      {profiles.map((p) => (
+                        <option key={p}>{p}</option>
+                      ))}
+                    </select>
+                  </label>
                   <details>
                     <summary>Compare weapons</summary>
-                    {weapons.map((w, i) => (
+                    {weapons.map((w) => (
                       <div key={w}>
-                        <b>{w}</b> · ×{gear[w].power} damage ·{" "}
-                        {["Short", "Long", "Medium", "Short", "Medium"][i]}{" "}
-                        range · {gear[w].cost} stamina ·{" "}
-                        {gear[w].delay + 6 - (w === "Hammer" ? 14 : 8) - 12}{" "}
-                        recovery ticks (base) ·{" "}
-                        {
-                          [
-                            "Combos",
-                            "Slash",
-                            "Break guard",
-                            "Bash",
-                            "Both hands",
-                          ][i]
-                        }
+                        {w} · ×{gear[w].power} damage · {gear[w].cost} stamina
                       </div>
                     ))}
                   </details>
-                  <div className="text-sm mb-3">
-                    Punch to strike · Sword for reach · Hammer for power · Guard
-                    with shield · Grab with fist · Ram occupies both hands,
-                    punch together
-                  </div>
-                  {mode === "Campaign" && (
-                    <button
-                      className="primary mb-2"
-                      onClick={() => create(true, true)}
-                    >
-                      Solo · AI partner
-                    </button>
-                  )}
-                  {mode === "Vs CPU" && (
-                    <button
-                      className="primary mb-2"
-                      onClick={() => create(true, true)}
-                    >
-                      Fight CPU
-                    </button>
-                  )}
-                  <button onClick={() => page("Settings")}>
-                    Match settings &nbsp; ⚙
-                  </button>
-                  {mode !== "Vs CPU" && (
-                    <button
-                      className="primary mt-4"
-                      onClick={() => create(false)}
-                    >
-                      Create private room
-                    </button>
-                  )}
-                  {mode !== modes[1] && mode !== "Vs CPU" && (
-                    <button className="mt-2" onClick={() => create(true)}>
-                      Local play · Shared keyboard
-                      {mode === "Training" ? " · Guided practice" : ""}
-                    </button>
-                  )}
-                </>
-              ) : tab === "Settings" ? (
-                <>
+                  <FightingStyles />
                   <label>
                     Graphics
                     <select
@@ -646,7 +648,7 @@ function App() {
           </button>
         </section>
       ) : (
-        <div className="arena">
+        <div className={room.rules.solo ? "arena solo-arena" : "arena"}>
           <Scene play />
           {[0, 1, 2, 3].map((i) => (
             <strong key={i} id={"hit" + i} />
@@ -666,12 +668,13 @@ function App() {
                   &nbsp; {down ? "FALLEN" : hp + " HP"}
                 </b>
                 <div className="text-xs">
-                  {pair(room, i).map((id, j) => (
-                    <span key={j} className={j ? "red" : "blue"}>
-                      {j ? " / " : ""}
-                      {roster[id].name}
-                    </span>
-                  ))}
+                  {!room.rules.solo &&
+                    pair(room, i).map((id, j) => (
+                      <span key={j} className={j ? "red" : "blue"}>
+                        {j ? " / " : ""}
+                        {roster[id].name}
+                      </span>
+                    ))}
                 </div>
                 {[hp / max, en / 100, bal / 100].map((n, j) => (
                   <div key={j} className="bar">
@@ -684,18 +687,25 @@ function App() {
                   </div>
                 ))}
                 <small>HP / STAMINA / BALANCE</small>
-                {frame.combat?.[i] && <CombatPanel info={frame.combat[i]} />}
+                {!room.rules.solo && frame.combat?.[i] && (
+                  <CombatPanel info={frame.combat[i]} />
+                )}
               </div>
             ))}
           </div>
           <div className="clock">{Math.ceil(frame.time)}</div>
-          {!frame.result && !room.paused && now >= until && (
-            <Punches room={room} seat={seat} />
-          )}
+          {!room.rules.solo &&
+            !frame.result &&
+            !room.paused &&
+            now >= until && <Punches room={room} seat={seat} />}
           {absent && <div className="absent">{absent}</div>}
           {!frame.result && !room.paused && now >= until && active && (
             <>
-              <Pad c={active} room={room} seat={seat} />
+              {room.rules.solo ? (
+                <SoloControls c={active} />
+              ) : (
+                <Pad c={active} room={room} seat={seat} />
+              )}
               {room.local && room.mode === "Training" && (
                 <Lesson frame={frame} c={active} />
               )}
@@ -703,7 +713,7 @@ function App() {
           )}
           <div className="hint">
             <Mixer />
-            <span>
+            <span className="control-hint-text">
               {room.rules.solo
                 ? [
                     "WASD move · J / K strike · F kick",
@@ -763,7 +773,7 @@ function App() {
           ) : null}
         </div>
       )}
-      <span className="game-version">v1.1.0-rc.2</span>
+      <span className="game-version">v1.1.0-rc.3</span>
     </main>
   );
 }

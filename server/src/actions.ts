@@ -133,6 +133,8 @@ export class Actions {
   sync = 0;
   combo = 0;
   lastHit = -999;
+  comboName = "";
+  private chainMoves: { side: number; kind: string }[] = [];
   lastSide = -1;
   stun = 0;
   immune = 0;
@@ -182,8 +184,32 @@ export class Actions {
       a.charge = 0;
     }
   }
-  confirm(i: number, t: number) {
+  confirm(i: number, t: number, soloKind?: string) {
+    const before = this.combo;
     this.combo = t - this.lastHit <= tune.comboTicks ? this.combo + 1 : 1;
+    if (soloKind) {
+      if (this.combo === 1 || before === 0) this.chainMoves = [];
+      this.chainMoves.push({ side: i, kind: soloKind });
+      this.chainMoves = this.chainMoves.slice(-3);
+      const last = this.chainMoves.slice(-2);
+      const [a, b, c] = this.chainMoves;
+      this.comboName =
+        a &&
+        b &&
+        c &&
+        a.kind === "punch" &&
+        b.kind === "punch" &&
+        a.side !== b.side &&
+        c.kind === "kick"
+          ? "ONE-TWO-KICK"
+          : last.length === 2 &&
+              last.every((x) => x.kind === "punch") &&
+              last[0].side !== last[1].side
+            ? "ONE-TWO"
+            : this.combo > 1
+              ? `${this.combo}-HIT COMBO`
+              : "";
+    }
     if (this.combo > 1 && this.lastSide !== i) this.addSync(tune.syncGain);
     this.summary.best = Math.max(this.summary.best, this.combo);
     this.lastHit = t;
@@ -484,6 +510,7 @@ export class Actions {
       reserve: [...this.reserve],
       sync: this.sync,
       combo: this.combo,
+      comboName: f.a.rules.solo && this.combo > 1 ? this.comboName : undefined,
       exhausted: this.exhausted,
       stun: Math.max(0, this.stun - t),
       weapons: [...f.loadout],

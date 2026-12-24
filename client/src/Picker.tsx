@@ -10,18 +10,27 @@ export function Picker({
   change,
   seat,
   locked = false,
+  compact = false,
 }: {
   ids: number[];
   kit: Weapon[];
   change: (side: number, id: number) => void;
   seat?: number;
   locked?: boolean;
+  compact?: boolean;
 }) {
   const [editing, set] = useState(0);
   const side = seat ?? editing;
-  const personas = ["Track athlete", "Acrobat", "Security specialist", "Boxer", "Street tactician", "Veteran martial artist"];
+  const personas = [
+    "Track athlete",
+    "Acrobat",
+    "Security specialist",
+    "Boxer",
+    "Street tactician",
+    "Veteran martial artist",
+  ];
   return (
-    <section className="picker">
+    <section className={compact ? "picker picker-compact" : "picker"}>
       <div className="preview">
         <Scene play={false} ids={ids} kit={kit} />
       </div>
@@ -67,29 +76,35 @@ export function Picker({
             ),
           ].join(" · ")}
         </div>
-        <details>
-          <summary>Compare fighting styles</summary>
-          {roster.map((r, i) => (
-            <div key={i}>
-              <b style={{ color: r.color }}>{r.name}</b> · Power{" "}
-              {Math.round(styles[i].power * 100)}% · Speed{" "}
-              {styles[i].speed > 0 ? "+" : ""}
-              {styles[i].speed} ticks vs base · Guard{" "}
-              {Math.round(styles[i].guard * 12 * 10) / 10} stamina/s ·{" "}
-              {
-                [
-                  "Fast strikes",
-                  "Short dodge cooldown",
-                  "Efficient guard",
-                  "Heavy hitter",
-                  "15% stronger throws",
-                  "Longer parry",
-                ][i]
-              }
-            </div>
-          ))}
-        </details>
+        {!compact && <FightingStyles />}
       </div>
     </section>
+  );
+}
+
+export function FightingStyles() {
+  return (
+    <details>
+      <summary>Compare fighting styles</summary>
+      {roster.map((r, i) => (
+        <div key={i}>
+          <b style={{ color: r.color }}>{r.name}</b> · Power{" "}
+          {Math.round(styles[i].power * 100)}% · Speed{" "}
+          {styles[i].speed > 0 ? "+" : ""}
+          {styles[i].speed} ticks vs base · Guard{" "}
+          {Math.round(styles[i].guard * 12 * 10) / 10} stamina/s ·{" "}
+          {
+            [
+              "Fast strikes",
+              "Short dodge cooldown",
+              "Efficient guard",
+              "Heavy hitter",
+              "15% stronger throws",
+              "Longer parry",
+            ][i]
+          }
+        </div>
+      ))}
+    </details>
   );
 }

@@ -105,7 +105,7 @@ function play(clip: Clip, rate: number, level: number) {
   source.connect(gain).connect(effects);
   source.start();
 }
-export function combatAudio(frame: Frame, previous?: Frame) {
+export function combatAudio(frame: Frame, previous?: Frame, solo = false) {
   for (const [i, c] of (frame.combat ?? []).entries()) {
     const old = previous?.combat?.[i];
     if (!old) continue;
@@ -123,14 +123,28 @@ export function combatAudio(frame: Frame, previous?: Frame) {
     if (metal || ["PARRY", "BLOCK", "BREAK"].includes(h.effect ?? ""))
       play(
         "steel",
-        h.effect === "PARRY" ? 1.2 : h.effect === "BLOCK" ? 0.72 : 0.91,
+        h.effect === "PARRY"
+          ? solo
+            ? 1.35
+            : 1.2
+          : h.effect === "BLOCK"
+            ? solo
+              ? 0.77
+              : 0.72
+            : 0.91,
         0.82,
       );
     if (h.amount && h.effect !== "BLOCK")
       play(
         "punch",
-        h.self ? 1.22 : Math.max(0.63, 1.08 - h.amount / 70),
-        Math.min(1, 0.38 + h.amount / 28),
+        h.self
+          ? 1.22
+          : solo
+            ? Math.max(0.7, 1.05 - h.amount / 80)
+            : Math.max(0.63, 1.08 - h.amount / 70),
+        solo
+          ? Math.min(1, 0.48 + h.amount / 30)
+          : Math.min(1, 0.38 + h.amount / 28),
       );
   }
   if (frame.result && !previous?.result) play("rush", 0.57, 0.7);

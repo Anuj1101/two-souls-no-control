@@ -171,7 +171,15 @@ export function impact(
           attacker.previous === state.name && t - attacker.lastHit <= 75;
         attacker.streak = same ? attacker.streak + 1 : 0;
         const varied = !same && attacker.combo > 0;
-        const chain = attacker.confirm(i, t);
+        const chain = attacker.confirm(
+          i,
+          t,
+          a.rules.solo && actor.team === 0
+            ? state.kick
+              ? "kick"
+              : "punch"
+            : undefined,
+        );
         bonus =
           (same
             ? Math.max(0.48, 1 - 0.18 * attacker.streak)
